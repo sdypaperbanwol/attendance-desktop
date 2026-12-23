@@ -181,7 +181,7 @@ table.cal td.off{color:#64748b;font-size:12px}
   </header>
   <div class="panes">
     <section class="pane" id="left">
-      <div class="tabs"><button id="tab-sheet" class="on">근태현황표</button><button id="tab-master">마스터 목록</button><button id="tab-guide">안내</button></div>
+      <div class="tabs"><button id="tab-sheet" class="on">근태현황표</button><button id="tab-guide">도움말</button></div>
       <div class="view" id="v-sheet">
       <div class="tool">
         <span class="lbl">조회일자</span><input type="date" id="rp-date">
@@ -201,6 +201,7 @@ table.cal td.off{color:#64748b;font-size:12px}
       </div>
       <div class="view" id="v-master" hidden>
         <div class="tool">
+          <span class="lbl">조회범위</span><select id="mt-scope" style="min-width:170px"></select>
           <span class="lbl">조회일자</span><input type="date" id="mt-date">
           <button id="mt-prev">전일</button><button id="mt-today">오늘</button><button id="mt-next">다음날</button>
           <button id="mt-load" class="primary">조회</button>
@@ -213,8 +214,8 @@ table.cal td.off{color:#64748b;font-size:12px}
         <div class="sheetwrap" id="msheet"><div class="empty">마스터 목록 탭을 열면 조회해요.</div></div>
       </div>
       <div class="view" id="v-guide" hidden>
-        <div class="tool"><b>대양웍스 사용 설명서</b><span class="grow"></span><span class="hint" style="margin:0">화면이 안 보이면 오른쪽 버튼으로 열어 주세요.</span><button id="gd-open">새 창으로 열기</button></div>
-        <iframe id="gd-frame" title="대양웍스 사용 설명서" referrerpolicy="no-referrer"></iframe>
+        <div class="tool"><button id="gd-b1" class="primary">대양웍스 앱 사용법</button><button id="gd-b2">근태관리 프로그램 사용법</button><span class="grow"></span><span class="hint" style="margin:0">화면이 안 보이면 오른쪽 버튼으로 열어 주세요.</span><button id="gd-open">새 창으로 열기</button></div>
+        <iframe id="gd-frame" title="도움말" referrerpolicy="no-referrer"></iframe>
       </div>
     </section>
     <section class="pane" id="right">
@@ -242,7 +243,9 @@ table.cal td.off{color:#64748b;font-size:12px}
 "use strict";
 /* ───────── 상수 ───────── */
 var APP_VERSION = "web 1.8";
-var GUIDE_URL = "https://sdypaperbanwol.github.io/material-form-banwol-/dyworks-guide.html";
+var GUIDES = {1:"https://sdypaperbanwol.github.io/material-form-banwol-/dyworks-guide.html", 2:"https://sdypaperbanwol.github.io/material-form-banwol-/banwol-attendance-guide.html"};
+var MASTER_VAL = "__master__";
+var guideNo = 1;
 var BOSS_RANKS = ["부장","이사","상무","전무","부사장","사장","회장"];
 var EDIT_ROLES = ["MANAGER","DEPT_MANAGER","DEPT_VIEWER"];
 var APPROVE_ROLES = ["MANAGER","DEPT_MANAGER"];
@@ -261,7 +264,7 @@ var STATUS_LABELS = {NORMAL:"정상",SCHEDULED:"예정",LATE:"지각",EARLY_LEAV
 var $ = function(id){ return document.getElementById(id); };
 var S = {token:null,user:null,scope:null,cfg:{},layouts:{},posCache:{},
   report:null,sheet:null,rows:[],pending:{},loadedDate:"",loadedOpt:null,highlight:null,selEmp:null,
-  requests:[],reqSel:null,loading:false,positions:{},seat:{editing:false,work:null,pool:null}};
+  requests:[],reqSel:null,loading:false,positions:{},seat:{editing:false,work:null,pool:null},mode:"sheet"};
 
 /* ───────── 공통 도구 ───────── */
 function esc(s){ return String(s==null?"":s).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c];}); }
@@ -470,7 +473,7 @@ function enterMain(){
   $("rp-confirm").disabled = !canConfirm();
   buildScopeSelect(S.scope.default_label || (S.scope.options[0]&&S.scope.options[0].label) || "");
   $("rp-date").value = ymd(new Date()); $("mt-date").value = ymd(new Date());
-  M.loaded = false; M.pending = {}; M.editing = false; M.sel = null; M.rows = {}; M.byKey = {}; updateMPendingUi(); showTab("sheet");
+  M.loaded = false; M.pending = {}; M.editing = false; M.sel = null; M.rows = {}; M.byKey = {}; updateMPendingUi(); S.mode = "sheet"; buildScopeSelect($("rp-scope").dataset.value); showTab("work");
   var t = new Date(), first = new Date(t.getFullYear(),t.getMonth(),1), last = new Date(t.getFullYear(),t.getMonth()+1,0);
   $("rq-start").value = ymd(first); $("rq-end").value = ymd(last);
   loadReport();
@@ -487,8 +490,10 @@ function buildScopeSelect(cur){
   var sel = $("rp-scope"); sel.dataset.value = cur;
   var favs = favorites(), labels = scopeLabels();
   var vals = favs.concat(labels.filter(function(l){return favs.indexOf(l)<0;}));
-  sel.innerHTML = vals.map(function(l){ return '<option value="'+esc(l)+'">'+(favs.indexOf(l)>=0?"★ ":"")+esc(l)+'</option>'; }).join("");
-  sel.value = cur;
+  var html = '<option value="'+MASTER_VAL+'">◆ 마스터 목록</option>'+vals.map(function(l){ return '<option value="'+esc(l)+'">'+(favs.indexOf(l)>=0?"★ ":"")+esc(l)+'</option>'; }).join("");
+  var shown = S.mode==="master" ? MASTER_VAL : cur;
+  sel.innerHTML = html; sel.value = shown;
+  $("mt-scope").innerHTML = html; $("mt-scope").value = shown;
   $("rp-fav").textContent = favs.indexOf(cur)>=0 ? "★" : "☆";
 }
 
@@ -1216,7 +1221,9 @@ async function jumpTo(r){
     S.pending={}; updatePendingUi();
   }
   var lab = (r._src||{}).label;
-  if(lab && scopeLabels().indexOf(lab)>=0 && lab!==$("rp-scope").dataset.value) buildScopeSelect(lab);
+  S.mode = "sheet";
+  buildScopeSelect(lab && scopeLabels().indexOf(lab)>=0 ? lab : $("rp-scope").dataset.value);
+  showTab("work");
   $("rp-date").value = r.work_date;
   S.highlight = String(r.emp_no||"").trim()||null;
   await loadReport();
@@ -1446,12 +1453,30 @@ async function mAddDialog(){
   await modal({text:"사람 추가",body:wrap,wide:true,buttons:[{label:"닫기",value:true,primary:true}],cancelValue:true,onOpen:function(){ fetchPeople(); q(".ma-kw").focus(); }});
   if(added){ await mLoad(); interestChanged(); }
 }
+function setGuide(n){
+  guideNo = n; $("gd-b1").classList.toggle("primary", n===1); $("gd-b2").classList.toggle("primary", n===2);
+  if($("gd-frame").getAttribute("src")!==GUIDES[n]) $("gd-frame").src = GUIDES[n];
+}
 function showTab(which){
-  var m = which==="master", g = which==="guide";
-  $("v-sheet").hidden = m||g; $("v-master").hidden = !m; $("v-guide").hidden = !g;
-  $("tab-sheet").classList.toggle("on", !m&&!g); $("tab-master").classList.toggle("on", m); $("tab-guide").classList.toggle("on", g);
-  if(g && !$("gd-frame").getAttribute("src")) $("gd-frame").src = GUIDE_URL;
-  if(m){ if(!$("mt-date").value) $("mt-date").value = ymd(new Date()); if(!M.loaded) mLoad(); else drawMaster(); }
+  var g = which==="guide";
+  if(which==="master") S.mode = "master"; else if(which==="sheet") S.mode = "sheet";
+  var m = !g && S.mode==="master";
+  $("v-sheet").hidden = g||m; $("v-master").hidden = !m; $("v-guide").hidden = !g;
+  $("tab-sheet").classList.toggle("on", !g); $("tab-guide").classList.toggle("on", g);
+  if(g) setGuide(guideNo);
+  if(m){
+    if(!M.loaded){ $("mt-date").value = $("rp-date").value || ymd(new Date()); mLoad(); }
+    else { if(!$("mt-date").value) $("mt-date").value = ymd(new Date()); drawMaster(); }
+  }
+}
+async function leaveMaster(label){
+  var sel = $("mt-scope");
+  if(M.editing){ buildScopeSelect($("rp-scope").dataset.value); await tell("자리 편집 중입니다. '자리 확정'이나 '취소'를 먼저 눌러 주세요."); return; }
+  S.mode = "sheet";
+  if(M.loadedDate) $("rp-date").value = M.loadedDate;
+  showTab("work");
+  $("rp-scope").value = label;
+  await $("rp-scope").onchange.call($("rp-scope"));
 }
 
 /* ───────── 이벤트 연결 ───────── */
@@ -1467,6 +1492,7 @@ $("rp-date").addEventListener("keydown", function(e){ if(e.key==="Enter") guarde
 function shiftDate(d){ var v=$("rp-date").value; if(!v) return; var p=v.split("-"); var dt=new Date(+p[0],+p[1]-1,+p[2]+d); $("rp-date").value=ymd(dt); guardedLoad(); }
 $("rp-scope").onchange = async function(){
   if(S.seat.editing){ buildScopeSelect(this.dataset.value); await tell("자리 편집 중입니다. '자리 확정'을 누른 뒤 조회하세요."); return; }
+  if(this.value===MASTER_VAL){ S.mode = "master"; buildScopeSelect(this.dataset.value); showTab("work"); return; }
   var prev = this.dataset.value; this.dataset.value = this.value;
   buildScopeSelect(this.value);
   var okk = await guardedLoad();
@@ -1493,10 +1519,12 @@ $("sheet").addEventListener("click", function(e){
   var k = td.dataset.k;
   if(k==="time") editTime(r); else if(k==="ot"||k==="note") editText(r,k);
 });
-$("tab-sheet").onclick = function(){ showTab("sheet"); };
-$("tab-master").onclick = function(){ if(S.seat.editing){ tell("자리 편집 중입니다. '자리 확정'을 누른 뒤 이동하세요."); return; } showTab("master"); };
+$("tab-sheet").onclick = function(){ showTab("work"); };
 $("tab-guide").onclick = function(){ if(S.seat.editing){ tell("자리 편집 중입니다. '자리 확정'을 누른 뒤 이동하세요."); return; } showTab("guide"); };
-$("gd-open").onclick = function(){ window.open(GUIDE_URL, "_blank", "noopener"); };
+$("gd-open").onclick = function(){ window.open(GUIDES[guideNo], "_blank", "noopener"); };
+$("gd-b1").onclick = function(){ setGuide(1); };
+$("gd-b2").onclick = function(){ setGuide(2); };
+$("mt-scope").onchange = function(){ if(this.value!==MASTER_VAL) leaveMaster(this.value); };
 $("mt-load").onclick = mGuardedLoad;
 $("mt-date").addEventListener("keydown", function(e){ if(e.key==="Enter") mGuardedLoad(); });
 $("mt-prev").onclick = function(){ mShift(-1); };
