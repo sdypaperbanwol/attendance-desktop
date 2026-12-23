@@ -17,6 +17,9 @@ button:disabled{color:#a1a8b5;cursor:default;background:#f3f4f6}
 button.primary{background:#2563eb;border-color:#2563eb;color:#fff}
 button.primary:hover:not(:disabled){background:#1d4ed8}
 button.primary:disabled{background:#93b4f0;border-color:#93b4f0;color:#fff}
+button.danger{border-color:#fca5a5;color:#b91c1c;background:#fff5f5}
+button.danger:hover:not(:disabled){background:#fee2e2}
+button:focus-visible,input:focus-visible,select:focus-visible,.tabs button:focus-visible{outline:2px solid #2563eb;outline-offset:1px}
 input[type=text],input[type=password],input[type=date],select{padding:4px 6px;border:1px solid #c7cdd8;border-radius:4px;background:#fff}
 [hidden]{display:none!important}
 /* 로그인 */
@@ -48,8 +51,10 @@ header.top .who{color:var(--sub)}
 .tool{background:#fff;border:1px solid var(--line);border-radius:4px;padding:8px 10px;margin-bottom:6px;display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center}
 .tool .lbl{font-weight:bold;color:var(--sub)}
 .tool .grow{flex:1}
-.info{display:flex;align-items:center;gap:10px;margin:2px 0 6px;font-weight:bold}
-.info .n{color:var(--blue)}
+.tool .sep{width:1px;height:20px;background:var(--line);margin:0 2px}
+.info{display:flex;align-items:center;gap:10px;margin:2px 0 6px;font-weight:bold;min-width:0}
+.info .n{color:var(--blue);white-space:nowrap}
+.info #rp-seatmsg{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:48%}
 .sheetwrap{flex:1;overflow:auto;background:#fff;border:1px solid var(--line);border-radius:4px;padding:14px 16px}
 .hint{color:var(--mute);font-size:12px;margin-bottom:6px}
 .hint.warn{color:var(--red)}
@@ -70,6 +75,7 @@ table.tier tr.dr td{height:46px}
 table.tier td.first,table.tier th.first{border-left:2px solid #111}
 td.nm{font-weight:bold;font-size:14px;position:relative}
 td.nm.sel{background:#bfdbfe}
+td.nm.over-slot{border:1px dashed #93c5fd;background:#eff6ff;color:#64748b;font-size:11px;font-weight:normal}
 td.nm .late{position:absolute;left:3px;top:1px;color:var(--red);font-size:11px}
 td.tm{cursor:pointer}
 td.tm .t1{color:var(--blue);font-weight:bold;font-size:14px;line-height:1.2}
@@ -78,20 +84,20 @@ td.tm .bad{color:var(--red);font-weight:bold}
 td.ot{cursor:pointer}
 td.nt{cursor:pointer;font-size:11px;line-height:1.15;padding:1px 2px}
 td.sg{color:var(--green);font-weight:bold;font-size:12px}
-td.sg.need{color:#b91c1c;font-size:11px}
+td.sg.need{color:#b91c1c;font-size:11px;background:#fef2f2;border-radius:3px}
 td.ro{cursor:default}
 td.latebox{outline:2px solid var(--orange);outline-offset:-2px}
-td.pend{background:#fef9c3}
+td.pend{background:transparent;box-shadow:inset 0 0 0 2px #2563eb}
 .notes{margin-top:8px;font-size:12px}
 .logo{float:right;font-weight:bold;font-size:17px;color:#1f4e9e;margin-top:-30px}
 .empty{color:var(--mute);padding:40px;text-align:center}
 /* 요청관리 */
-.rqf{background:#fff;border:1px solid var(--line);border-radius:8px;padding:12px;margin-bottom:8px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px 12px;box-shadow:0 1px 2px rgba(0,0,0,.04)}
+.rqf{background:#fff;border:1px solid var(--line);border-radius:8px;padding:12px;margin-bottom:8px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:auto auto;align-items:start;gap:10px 12px;box-shadow:0 1px 2px rgba(0,0,0,.04)}
 .rqf .f{display:flex;flex-direction:column;gap:4px;min-width:0}
 .rqf label{font-size:12px;font-weight:bold;color:var(--sub)}
 .rqf input[type=date],.rqf input[type=text],.rqf select{width:100%;box-sizing:border-box;height:32px;padding:4px 8px;border:1px solid #cfd6e2;border-radius:6px;background:#fff}
 .rqf input:focus,.rqf select:focus{outline:none;border-color:#2563eb;box-shadow:0 0 0 2px #dbeafe}
-.rqf .cap{font-size:11px;font-weight:bold;color:var(--blue);min-height:14px}
+.rqf .cap{font-size:11px;font-weight:bold;color:var(--blue);min-height:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .rqf .srch{display:flex;gap:6px}
 .rqf .srch button{height:32px;padding:0 14px;border-radius:6px;white-space:nowrap}
 .reqlist{flex:1;overflow:auto;background:#fff;border:1px solid var(--line);border-radius:4px}
@@ -102,16 +108,16 @@ table.rqt td .sub2{display:block;color:var(--mute);font-size:11px}
 table.rqt td.nm,table.rqt td.ct,table.rqt td.stc{font-weight:bold}
 table.rqt td.nm .sub2,table.rqt td.stc .sub2{font-weight:normal}
 table.rqt td .clamp{word-break:normal;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-table.rqt td .rj{display:block;color:#b91c1c;font-size:11px}
+table.rqt td .rj{display:block;color:#b91c1c;font-size:11px;margin-top:3px;padding:2px 5px;background:#fef2f2;border-radius:3px;border-left:2px solid #dc2626}
 tr.rq{cursor:pointer}
 tr.rq:hover{background:#f8fafc}
 tr.rq.sel{background:#dbeafe}
 .st-대기{color:#b45309}.st-승인{color:#15803d}.st-거절{color:#b91c1c}.st-취소{color:#6b7280}
 .actbar{background:#fff;border:1px solid var(--line);border-radius:4px;padding:8px 12px;margin-top:8px;display:flex;align-items:center;gap:8px}
-.actbar .selinfo{font-weight:bold;color:var(--blue);flex:1}
+.actbar .selinfo{font-weight:bold;color:var(--blue);flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 /* 모달 */
-#modal{position:fixed;inset:0;background:rgba(0,0,0,.35);display:flex;align-items:flex-start;justify-content:center;padding-top:14vh;z-index:50}
-#modal .m{background:#fff;border-radius:8px;padding:18px 20px;min-width:300px;max-width:460px;box-shadow:0 8px 30px rgba(0,0,0,.3)}
+#modal{position:fixed;top:0;right:0;bottom:0;left:0;background:rgba(0,0,0,.35);display:flex;align-items:flex-start;justify-content:center;padding-top:10vh;z-index:50}
+#modal .m{background:#fff;border-radius:8px;padding:18px 20px;min-width:300px;max-width:460px;max-height:82vh;overflow:auto;box-shadow:0 8px 30px rgba(0,0,0,.3)}
 #modal .mt{white-space:pre-wrap;margin-bottom:12px;line-height:1.5}
 #modal .mb{display:flex;justify-content:flex-end;gap:6px;margin-top:14px}
 #modal input[type=text]{width:100%;padding:7px}
@@ -144,7 +150,7 @@ table.cal td.off{color:#64748b;font-size:12px}
 .mar{display:flex;gap:10px;align-items:center;padding:4px 8px;border-bottom:1px solid #eef0f4;cursor:pointer}
 .mar:hover{background:#f8fafc}
 .mar .c1{width:80px;font-weight:bold}.mar .c2{width:80px;color:var(--sub)}.mar .c3{width:60px;color:var(--sub)}.mar .c4{flex:1;color:var(--sub)}.mar .c5{width:56px;color:var(--green);font-size:12px}
-#toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:#1f2937;color:#fff;padding:8px 16px;border-radius:6px;z-index:60;opacity:0;transition:opacity .2s;pointer-events:none}
+#toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:#1f2937;color:#fff;padding:8px 16px;border-radius:6px;z-index:60;opacity:0;transition:opacity .2s;pointer-events:none;box-shadow:0 6px 20px rgba(15,23,42,.22)}
 #toast.on{opacity:.95}
 </style>
 </head>
@@ -182,6 +188,7 @@ table.cal td.off{color:#64748b;font-size:12px}
         <span class="lbl">조회범위</span><select id="rp-scope" style="min-width:170px"></select>
         <button id="rp-fav" title="즐겨찾기">☆</button>
         <button id="rp-load" class="primary">조회</button>
+        <span class="sep"></span>
         <span class="grow"></span>
         <button id="rp-seat">자리 편집</button>
         <button id="rp-pdf">PDF 저장</button>
@@ -196,8 +203,8 @@ table.cal td.off{color:#64748b;font-size:12px}
           <span class="lbl">조회일자</span><input type="date" id="mt-date">
           <button id="mt-prev">전일</button><button id="mt-today">오늘</button><button id="mt-next">다음날</button>
           <button id="mt-load" class="primary">조회</button>
-          <span style="width:10px"></span>
-          <button id="mt-add">사람 추가</button><button id="mt-seat">자리 편집</button><button id="mt-seatcancel" hidden>취소</button><button id="mt-del">빼기</button>
+          <span class="sep"></span>
+          <button id="mt-add">사람 추가</button><button id="mt-seat">자리 편집</button><button id="mt-seatcancel" hidden>취소</button><button id="mt-del" class="danger">빼기</button>
           <span class="grow"></span>
           <button id="mt-save" disabled>변경사항 저장</button>
         </div>
@@ -218,7 +225,7 @@ table.cal td.off{color:#64748b;font-size:12px}
       <div class="hint" id="rq-hint">※ 요청을 더블클릭하면 왼쪽 근태현황표에서 해당 날짜·인원으로 이동합니다.</div>
       <div class="reqlist" id="rq-list"></div>
       <div class="actbar"><span class="selinfo" id="rq-sel">선택된 요청 없음</span>
-        <button id="rq-reject" disabled>거절</button><button id="rq-approve" class="primary" disabled>승인</button></div>
+        <button id="rq-reject" class="danger" disabled>거절</button><button id="rq-approve" class="primary" disabled>승인</button></div>
     </section>
   </div>
 </div>
@@ -229,7 +236,7 @@ table.cal td.off{color:#64748b;font-size:12px}
 <script>
 "use strict";
 /* ───────── 상수 ───────── */
-var APP_VERSION = "web 1.6";
+var APP_VERSION = "web 1.7";
 var BOSS_RANKS = ["부장","이사","상무","전무","부사장","사장","회장"];
 var EDIT_ROLES = ["MANAGER","DEPT_MANAGER","DEPT_VIEWER"];
 var APPROVE_ROLES = ["MANAGER","DEPT_MANAGER"];
@@ -257,7 +264,7 @@ function ymd(d){ return d.getFullYear()+"-"+pad2(d.getMonth()+1)+"-"+pad2(d.getD
 function toast(msg){ var t=$("toast"); t.textContent=msg; t.classList.add("on"); clearTimeout(toast._t); toast._t=setTimeout(function(){t.classList.remove("on");},2200); }
 
 var modalQueue = Promise.resolve();
-function modal(opts){ /* {text, body(el), buttons:[{label,value,primary}], onOpen} → Promise(value) */
+function modal(opts){
   return new Promise(function(resolve){
     modalQueue = modalQueue.then(function(){ return new Promise(function(done){
       $("m-text").textContent = opts.text||"";
@@ -322,8 +329,7 @@ async function saveCfg(patch){
 }
 function pingProxy(){ raw("GET","/local/ping",null,null,false).catch(function(){}); }
 setInterval(pingProxy, 20000);
-pingProxy(); setTimeout(pingProxy, 1500); /* 새로고침 때 이전 화면의 '닫는 중' 신호가 늦게 도착해도 취소되도록 */
-/* 창이 닫히면 프로그램도 바로 종료되도록 알린다 (새로고침이면 곧 다시 요청이 와서 취소됨) */
+pingProxy(); setTimeout(pingProxy, 1500);
 window.addEventListener("pagehide", function(){
   try{ fetch("/local/closing",{method:"POST",headers:{"X-Banwol":"1"},keepalive:true}); }catch(e){}
 });
@@ -369,7 +375,7 @@ function hoursStrToMinutes(v){
   if(h<0) throw new Error("연장(시간)은 0 이상이어야 합니다.");
   return Math.round(h*60);
 }
-function normHHMM(v){ /* → "" 또는 "0730" */
+function normHHMM(v){
   var s = (v||"").trim(); if(!s||s==="-") return "";
   var m = s.match(/^([01]\d|2[0-3])([0-5]\d)$/) || s.match(/^([01]\d|2[0-3]):([0-5]\d)$/);
   if(!m) throw new Error("시간 형식이 올바르지 않습니다: "+v+" (HHMM 예: 0730, 2300)");
@@ -709,7 +715,7 @@ function timeCell(r){
 }
 function rowCells(r, blk, idx, mo){
   if(!r){
-    if(mo && mo.edit && mo.blk) return '<td class="nm over-slot" data-blk="'+mo.blk+'" data-idx="'+idx+'"></td><td></td><td></td><td></td><td></td>';
+    if(mo && mo.edit && mo.blk) return '<td class="nm over-slot" data-blk="'+mo.blk+'" data-idx="'+idx+'">빈 자리</td><td></td><td></td><td></td><td></td>';
     return '<td></td><td></td><td></td><td></td><td></td>';
   }
   var ed = canEdit() && r.schedule_id!=null && !(mo&&mo.edit);
@@ -755,7 +761,7 @@ function drawSheet(){
   if(S.highlight){ var el = document.querySelector('td.nm[data-key="'+S.highlight+'"]'); if(el){ S.selEmp=S.highlight; el.classList.add("sel"); el.scrollIntoView({block:"center"}); } S.highlight=null; }
 }
 function fitNotes(){ fitNotesIn($("sheet")); }
-function fitNotesIn(root){ /* 내용이 칸을 넘으면 글씨를 한 단계씩 줄인다 (최소 6px, 그래도 넘치면 말줄임) */
+function fitNotesIn(root){
   root.querySelectorAll("td.nt").forEach(function(td){
     if(!td.textContent) return;
     var fs = 11; td.style.fontSize = fs+"px";
@@ -931,7 +937,7 @@ var SHIFT_CYCLE = ["조","조","조","조","조","주휴","유급휴무","야","
 var SHIFT_REF = Date.UTC(2026,0,19);
 var SHIFT_OFFSET = {A:0,B:15,C:10,D:5};
 var WEEKDAYS = ["일","월","화","수","목","금","토"];
-function shiftLabel(y, m, d, team){ /* m: 1~12 */
+function shiftLabel(y, m, d, team){
   var diff = Math.round((Date.UTC(y,m-1,d)-SHIFT_REF)/86400000);
   return SHIFT_CYCLE[(((diff+SHIFT_OFFSET[team])%20)+20)%20];
 }
@@ -1142,7 +1148,7 @@ function renderRequests(){
     tr.innerHTML =
       '<td>'+(reqAt.length>=16? esc(reqAt.slice(5,10))+'<br>'+esc(reqAt.slice(11,16)) : esc(reqAt))+'</td>'+
       '<td class="nm">'+esc(r.employee_name||r.name||"-")+(r.employee_position?'<span class="sub2">'+esc(r.employee_position)+'</span>':'')+'</td>'+
-      '<td title="'+esc(r.department_path||r.department_name||"")+'"><div class="clamp">'+esc(r.department_name||r.department_path||"-")+'</div></td>'+
+      '<td title="'+esc(r.department_path||r.department_name||"")+'"><div class="clamp" style="overflow-wrap:normal;word-break:keep-all">'+esc(r.department_name||r.department_path||"-")+'</div></td>'+
       '<td>'+esc(tl)+'</td>'+
       '<td class="ct">'+esc(requestContent(r)).replace(/ · /g,'<br>')+'</td>'+
       '<td>'+esc(wd)+'</td>'+
@@ -1164,8 +1170,9 @@ function selReq(){ return S.requests.filter(function(r){return String(r.id)===St
 function updateReqSel(){
   var r = selReq();
   if(!r){ $("rq-sel").textContent="선택된 요청 없음"; $("rq-approve").disabled=$("rq-reject").disabled=true; return; }
-  var pend = statusLabel(r)==="대기", can = pend && canConfirm();
-  $("rq-sel").textContent = "선택: "+(r.employee_name||r.name||"-")+" · "+(r.work_date||"-")+((pend&&!canConfirm())?" (승인 권한 없음)":"");
+  var sl = statusLabel(r), tl = requestTypeLabel(r);
+  var pend = sl==="대기", can = pend && canConfirm();
+  $("rq-sel").textContent = "선택: "+(r.employee_name||r.name||"-")+" · "+(r.work_date||"-")+" · "+tl+" ["+sl+"]"+((pend&&!canConfirm())?" (승인 권한 없음)":"");
   $("rq-approve").disabled = $("rq-reject").disabled = !can;
 }
 async function approveReq(){
