@@ -174,6 +174,7 @@ table.cal td.off{color:#64748b;font-size:12px}
         <button id="rp-load" class="primary">조회</button>
         <span class="grow"></span>
         <button id="rp-seat">자리 편집</button>
+        <button id="rp-pdf">PDF 저장</button>
         <button id="rp-save" disabled>변경사항 저장</button>
         <button id="rp-confirm">부서 확인</button>
       </div>
@@ -222,7 +223,7 @@ table.cal td.off{color:#64748b;font-size:12px}
 <script>
 "use strict";
 /* ───────── 상수 ───────── */
-var APP_VERSION = "web 1.3";
+var APP_VERSION = "web 1.4";
 var BOSS_RANKS = ["부장","이사","상무","전무","부사장","사장","회장"];
 var EDIT_ROLES = ["MANAGER","DEPT_MANAGER","DEPT_VIEWER"];
 var APPROVE_ROLES = ["MANAGER","DEPT_MANAGER"];
@@ -864,6 +865,7 @@ function seatSetUi(on){
   $("rp-seat").textContent = on? "자리 확정" : "자리 편집";
   $("rp-seat").classList.toggle("primary", on);
   $("rp-seatmsg").textContent = on? "자리 편집 중 — 이름을 끌어서 옮기세요 (끼워 넣기, Ctrl=교환). 끝나면 '자리 확정'" : "";
+  $("rp-pdf").disabled = on;
   if(on){ $("rp-save").disabled = true; $("rp-confirm").disabled = true; }
   else { updatePendingUi(); $("rp-confirm").disabled = !canConfirm(); }
 }
@@ -972,6 +974,39 @@ async function openShiftCal(){
   wrap.querySelector(".cal-next").onclick = function(){ year++; render(false); };
   wrap.querySelector(".cal-today").onclick = function(){ var cy = new Date().getFullYear(); if(year!==cy){ year = cy; } render(true); };
   await modal({text:"교대 캘린더",body:wrap,xwide:true,buttons:[{label:"닫기",value:true,primary:true}],cancelValue:true,onOpen:function(){ render(true); }});
+}
+
+/* ───────── PDF 저장 (프록시가 크롬/엣지로 변환해서 내려줌) ───────── */
+function sheetPayload(sh){
+  var blocks = {};
+  ALL_BLOCKS.forEach(function(b){
+    var src = sh.blocks[b];
+    blocks[b] = {n:src.n, rows:src.rows.map(function(r){
+      return r? {name:r.name,adj_start:r.adj_start,adj_end:r.adj_end,check_in:r.check_in,check_out:r.check_out,overtime:r.overtime,note_raw:r.note_raw||"",dept_confirm:r.dept_confirm} : null;
+    })};
+  });
+  return {title:sh.title, date:sh.date, blocks:blocks, approvals:sh.approvals};
+}
+async function savePdf(){
+  if(!S.sheet){ await tell("조회된 데이터가 없습니다."); return; }
+  if(pendingCount()){ await tell("저장하지 않은 변경사항이 있습니다. 먼저 '변경사항 저장'을 눌러주세요."); return; }
+  var btn = $("rp-pdf"), now = new Date();
+  var stamp = "출력 "+ymd(now)+" "+pad2(now.getHours())+":"+pad2(now.getMinutes())+" / "+(S.user.name||"");
+  btn.disabled = true; btn.textContent = "변환 중…";
+  try{
+    var resp = await raw("POST","/local/export/pdf",null,{sheets:[sheetPayload(S.sheet)],stamp:stamp},false);
+    if(!resp.ok){
+      var msg = ""; try{ msg = (await resp.json()).message; }catch(e){}
+      throw new Error(msg||("PDF 변환에 실패했습니다 (HTTP "+resp.status+")."));
+    }
+    var blob = await resp.blob();
+    var part = String(S.sheet.title||"근태현황").replace(/[\\/:*?"<>|]/g,"").trim()||"근태현황";
+    var a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = part+"_근태현황_"+S.loadedDate+".pdf";
+    document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    setTimeout(function(){ URL.revokeObjectURL(a.href); }, 10000);
+    toast("PDF를 내려받았습니다 (다운로드 폴더 확인)");
+  }catch(e){ await tell("PDF 저장에 실패했습니다.\n"+(e.message||e)); }
+  finally{ btn.textContent = "PDF 저장"; btn.disabled = S.seat.editing; }
 }
 
 /* ───────── 요청관리 ───────── */
@@ -1395,6 +1430,7 @@ $("rp-fav").onclick = async function(){
 $("calBtn").onclick = openShiftCal;
 $("rp-save").onclick = savePending;
 $("rp-seat").onclick = seatToggle;
+$("rp-pdf").onclick = savePdf;
 $("rp-confirm").onclick = deptConfirm;
 $("sheet").addEventListener("click", function(e){
   var td = e.target.closest("td"); if(!td||!td.dataset.key||S.seat.editing) return;
