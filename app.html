@@ -124,6 +124,30 @@ tr.rq.sel{background:#dbeafe}
 #modal .row{display:flex;align-items:center;gap:10px;margin:6px 0}
 #modal .row label{width:60px}
 #modal .mute{color:var(--mute);font-size:12px}
+/* 조사·안내 */
+.svbody{flex:1;overflow:auto;background:#fff;border:1px solid var(--line);border-radius:4px;padding:14px 16px}
+.svh{font-weight:bold;color:var(--sub);margin:4px 0 8px}
+.svh:not(:first-child){margin-top:20px}
+.svlist{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px}
+.svc{border:1px solid var(--line);border-radius:6px;padding:10px 12px;background:#f8fafc;display:flex;flex-direction:column;gap:4px}
+.svc .t{font-weight:bold;font-size:14px}
+.svc .d{color:var(--sub);font-size:12px}
+.svc .nt{color:var(--mute);font-size:12px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.svc .b{margin-top:6px}
+.svc.closed{background:#f3f4f6}
+.svc.closed .t{color:var(--sub)}
+.svlinks a{display:block;padding:8px 10px;border:1px solid var(--line);border-radius:4px;margin-bottom:6px;color:var(--blue);text-decoration:none;font-weight:bold}
+.svlinks a:hover{background:#eef2ff}
+table.svt{width:100%;border-collapse:collapse;table-layout:fixed}
+table.svt th{position:sticky;top:0;background:#f1f5f9;color:var(--sub);font-weight:bold;text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);z-index:1}
+table.svt td{padding:5px 8px;border-bottom:1px solid #e5e7eb;vertical-align:middle}
+table.svt td.nm{font-weight:bold}
+table.svt td.nm .sub2{display:block;color:var(--mute);font-size:11px;font-weight:normal}
+table.svt td select{width:100%}
+table.svt tr.part td{background:#fffbeb}
+table.svt tr.done td{background:#f0fdf4}
+table.svt td .ok{color:var(--green);font-weight:bold}
+table.svt td .no{color:var(--mute)}
 .tabs{display:flex;gap:4px;margin-bottom:6px}
 .tabs button{padding:6px 16px;font-weight:bold;border-radius:4px 4px 0 0;background:#e5e9f0}
 .tabs button.on{background:#fff;border-color:var(--blue);color:var(--blue)}
@@ -180,7 +204,7 @@ table.cal td.off{color:#64748b;font-size:12px}
   </header>
   <div class="panes">
     <section class="pane" id="left">
-      <div class="tabs"><button id="tab-sheet" class="on">근태현황표</button><button id="tab-master">마스터 목록</button></div>
+      <div class="tabs"><button id="tab-sheet" class="on">근태현황표</button><button id="tab-master">마스터 목록</button><button id="tab-survey">조사·안내</button></div>
       <div class="view" id="v-sheet">
       <div class="tool">
         <span class="lbl">조회일자</span><input type="date" id="rp-date">
@@ -211,6 +235,28 @@ table.cal td.off{color:#64748b;font-size:12px}
         <div class="info"><span class="n" id="mt-info"></span></div>
         <div class="sheetwrap" id="msheet"><div class="empty">마스터 목록 탭을 열면 조회해요.</div></div>
       </div>
+      <div class="view" id="v-survey" hidden>
+        <div class="view" id="sv-main">
+          <div class="tool"><b>조사·안내</b><span class="grow"></span><button id="sv-refresh">새로고침</button></div>
+          <div class="svbody">
+            <div class="svh">진행 중인 조사</div>
+            <div class="svlist" id="sv-list"><div class="empty">조사·안내 탭을 열면 불러와요.</div></div>
+            <div class="svh">안내·자료</div>
+            <div class="svlinks" id="sv-links"></div>
+          </div>
+        </div>
+        <div class="view" id="sv-detail" hidden>
+          <div class="tool">
+            <button id="sv-back">← 목록</button><b id="sv-title"></b>
+            <span class="sep"></span><span class="lbl">조회범위</span><select id="sv-scope" style="min-width:170px"></select>
+            <span class="grow"></span>
+            <button id="sv-save" class="primary" disabled>입력한 줄 저장</button>
+          </div>
+          <div class="info"><span class="n" id="sv-info"></span><span id="sv-msg" style="color:var(--red)"></span></div>
+          <div class="hint" id="sv-note"></div>
+          <div class="sheetwrap" id="sv-table"><div class="empty">불러오는 중...</div></div>
+        </div>
+      </div>
     </section>
     <section class="pane" id="right">
       <h2>요청관리</h2>
@@ -236,7 +282,7 @@ table.cal td.off{color:#64748b;font-size:12px}
 <script>
 "use strict";
 /* ───────── 상수 ───────── */
-var APP_VERSION = "web 1.7";
+var APP_VERSION = "web 1.8";
 var BOSS_RANKS = ["부장","이사","상무","전무","부사장","사장","회장"];
 var EDIT_ROLES = ["MANAGER","DEPT_MANAGER","DEPT_VIEWER"];
 var APPROVE_ROLES = ["MANAGER","DEPT_MANAGER"];
@@ -464,7 +510,7 @@ function enterMain(){
   $("rp-confirm").disabled = !canConfirm();
   buildScopeSelect(S.scope.default_label || (S.scope.options[0]&&S.scope.options[0].label) || "");
   $("rp-date").value = ymd(new Date()); $("mt-date").value = ymd(new Date());
-  M.loaded = false; M.pending = {}; M.editing = false; M.sel = null; M.rows = {}; M.byKey = {}; updateMPendingUi(); showTab("sheet");
+  M.loaded = false; M.pending = {}; M.editing = false; M.sel = null; M.rows = {}; M.byKey = {}; updateMPendingUi(); svReset(); showTab("sheet");
   var t = new Date(), first = new Date(t.getFullYear(),t.getMonth(),1), last = new Date(t.getFullYear(),t.getMonth()+1,0);
   $("rq-start").value = ymd(first); $("rq-end").value = ymd(last);
   loadReport();
@@ -473,6 +519,7 @@ function enterMain(){
 function logout(){
   S.token=null; S.user=null; S.report=null; S.pending={}; S.seat={editing:false,work:null,pool:null}; $("rp-seat").textContent="자리 편집"; $("rp-seat").classList.remove("primary"); $("rp-seatmsg").textContent="";
   $("main").hidden = true; $("login").hidden = false;
+  svReset();
   $("lg-pw").focus();
 }
 
@@ -1440,11 +1487,166 @@ async function mAddDialog(){
   await modal({text:"사람 추가",body:wrap,wide:true,buttons:[{label:"닫기",value:true,primary:true}],cancelValue:true,onOpen:function(){ fetchPeople(); q(".ma-kw").focus(); }});
   if(added){ await mLoad(); interestChanged(); }
 }
+
+/* ───────── 조사·안내 ───────── */
+var SV_RAW = "https://raw.githubusercontent.com/sdypaperbanwol/attendance-desktop/main/surveys/";
+var SV_GAS = "https://script.google.com/macros/s/AKfycbxqgr2MqiGcTX9EZlFXNypyh5XEvaFf5mc8BrTgNiDJbSO90TsCO94PEMXEDJpAbFFX/exec";
+var SV = {loaded:false,defs:[],cur:null,people:[],done:{},closed:false,sel:{},serial:0};
+function svReset(){ SV.loaded = false; SV.defs = []; SV.cur = null; SV.people = []; SV.done = {}; SV.closed = false; SV.sel = {}; SV.serial++; $("sv-detail").hidden = true; $("sv-main").hidden = false; $("sv-list").innerHTML = '<div class="empty">조사·안내 탭을 열면 불러와요.</div>'; $("sv-links").innerHTML = ""; }
+async function svJson(name){
+  var res = await fetch(SV_RAW+name+"?t="+Date.now(), {cache:"no-store"});
+  if(!res.ok) throw new Error(name+" "+res.status);
+  return res.json();
+}
+async function svGas(body){
+  var ctl = (typeof AbortController==="function")? new AbortController() : null;
+  var to = ctl? setTimeout(function(){ ctl.abort(); }, 25000) : null;
+  try{
+    var res = await fetch(SV_GAS, {method:"POST", headers:{"Content-Type":"text/plain;charset=utf-8"}, body:JSON.stringify(body), signal:ctl?ctl.signal:undefined});
+    var j = await res.json();
+    if(!j.ok) throw new Error(j.error||"조사 저장소 응답 오류");
+    return j;
+  }catch(e){
+    if(e && e.name==="AbortError") throw new Error("응답이 늦어요. 잠시 후 다시 시도해 주세요.");
+    if(e instanceof TypeError) throw new Error("조사 저장소에 연결하지 못했어요. 네트워크 상태를 확인해 주세요.");
+    throw e;
+  } finally { if(to) clearTimeout(to); }
+}
+function svIsClosed(def){ return !!(def.deadline && ymd(new Date())>def.deadline); }
+async function svLoadList(){
+  var my = ++SV.serial;
+  $("sv-list").innerHTML = '<div class="empty">불러오는 중...</div>';
+  var idx;
+  try{ idx = await svJson("index.json"); }
+  catch(e){ if(my!==SV.serial) return; $("sv-list").innerHTML = '<div class="empty" style="color:var(--red)">조사 목록을 불러오지 못했어요.<br>'+esc(e.message||e)+'</div>'; return; }
+  var ids = (idx.surveys||[]).map(String);
+  var defs = await Promise.all(ids.map(function(id){ return svJson(id+".json").then(function(d){ d.id = id; return d; }, function(){ return null; }); }));
+  if(my!==SV.serial) return;
+  SV.defs = defs.filter(Boolean); SV.loaded = true;
+  SV.defs.sort(function(a,b){ return (svIsClosed(a)?1:0)-(svIsClosed(b)?1:0); });
+  $("sv-list").innerHTML = SV.defs.length? SV.defs.map(function(d,i){
+    var cl = svIsClosed(d);
+    return '<div class="svc'+(cl?' closed':'')+'"><div class="t">'+esc(d.title||d.id)+'</div>'
+      +'<div class="d">'+(d.deadline? "마감 "+esc(d.deadline)+(cl?" (마감됨)":"") : "마감 없음")+'</div>'
+      +(d.note? '<div class="nt">'+esc(d.note)+'</div>' : '')
+      +'<div class="b"><button class="primary" data-i="'+i+'">'+(cl?"결과 보기":"입력하기")+'</button></div></div>';
+  }).join("") : '<div class="empty">진행 중인 조사가 없어요.</div>';
+  var links = (idx.links||[]).filter(function(l){ return l && /^https?:\/\//.test(l.url||""); });
+  $("sv-links").innerHTML = links.length? links.map(function(l){ return '<a href="'+esc(l.url)+'" target="_blank" rel="noopener">'+esc(l.title||l.url)+' ↗</a>'; }).join("") : '<div class="hint">등록된 자료가 없어요.</div>';
+}
+function svScopeOpt(){ var l = $("sv-scope").value; return scopeByLabel(l) || curScope(); }
+function svBuildScope(cur){
+  var labels = scopeLabels();
+  $("sv-scope").innerHTML = labels.map(function(l){ return '<option>'+esc(l)+'</option>'; }).join("");
+  $("sv-scope").value = labels.indexOf(cur)>=0? cur : (labels[0]||"");
+}
+async function svOpen(def){
+  if(!canEdit()){ await tell("조사 입력은 부서관리자·부서보고자 계정으로 로그인했을 때만 할 수 있어요."); return; }
+  SV.cur = def; SV.sel = {}; SV.people = []; SV.done = {}; SV.closed = svIsClosed(def);
+  $("sv-main").hidden = true; $("sv-detail").hidden = false;
+  $("sv-title").textContent = def.title||def.id;
+  $("sv-note").textContent = def.note||"";
+  svBuildScope(curScope().label);
+  await svLoadPeople();
+}
+function svSelCount(){
+  var n = 0, p = 0;
+  SV.people.forEach(function(x){
+    if(SV.done[x.emp_no]) return;
+    var s = SV.sel[x.emp_no]||{}, got = 0;
+    SV.cur.columns.forEach(function(c){ if(s[c.key]) got++; });
+    if(got===SV.cur.columns.length) n++; else if(got>0) p++;
+  });
+  return {full:n, part:p};
+}
+function svUpdateUi(){
+  var c = svSelCount(), b = $("sv-save");
+  b.textContent = c.full? "입력한 줄 저장 ("+c.full+")" : "입력한 줄 저장";
+  b.disabled = !c.full || SV.closed;
+  $("sv-msg").textContent = c.part? "일부만 고른 "+c.part+"줄은 저장되지 않아요." : "";
+  var rows = $("sv-table").querySelectorAll("tr[data-no]");
+  Array.prototype.forEach.call(rows, function(tr){
+    var no = tr.dataset.no, s = SV.sel[no]||{}, got = 0;
+    if(SV.done[no]) return;
+    SV.cur.columns.forEach(function(cc){ if(s[cc.key]) got++; });
+    tr.classList.toggle("part", got>0 && got<SV.cur.columns.length);
+  });
+}
+async function svLoadPeople(){
+  var my = ++SV.serial, def = SV.cur, opt = svScopeOpt();
+  $("sv-table").innerHTML = '<div class="empty">불러오는 중...</div>'; $("sv-info").textContent = "";
+  $("sv-save").disabled = true;
+  try{
+    var j = await api("GET","/api/work-status/report",{work_date:ymd(new Date()),department_id:opt.department_id,include_descendants:String(opt.include_descendants!==false)});
+    var seen = {}, people = [], excl = {};
+    (def.excludeEmpNos||[]).forEach(function(n){ excl[String(n)] = 1; });
+    ((j.data||{}).groups||[]).forEach(function(g){ (g.rows||[]).forEach(function(r){
+      var no = String(r.emp_no||""); if(!no || seen[no] || excl[no]) return; seen[no] = 1;
+      people.push({emp_no:no,name:r.employee_name||"",position:r.employee_position||"",dept:r.department_name||opt.label,group:g.label||""});
+    }); });
+    var st = await svGas({action:"status",survey:def.id,empNos:people.map(function(p){ return p.emp_no; })});
+    if(my!==SV.serial) return;
+    SV.people = people; SV.done = st.done||{}; SV.closed = !!st.closed || svIsClosed(def);
+    SV.sel = {};
+    svDraw();
+  }catch(e){
+    if(my!==SV.serial) return;
+    $("sv-table").innerHTML = '<div class="empty" style="color:var(--red)">불러오지 못했어요.<br>'+esc(e.message||e)+'</div>';
+  }
+}
+function svDraw(){
+  var def = SV.cur, cols = def.columns, nd = 0;
+  var h = '<table class="svt"><thead><tr><th style="width:22%">성명</th>'+cols.map(function(c){ return '<th>'+esc(c.label)+'</th>'; }).join("")+'<th style="width:16%">상태</th></tr></thead><tbody>';
+  SV.people.forEach(function(p){
+    var d = SV.done[p.emp_no]; if(d) nd++;
+    h += '<tr data-no="'+esc(p.emp_no)+'"'+(d?' class="done"':'')+'><td class="nm">'+esc(p.name)+'<span class="sub2">'+esc([p.position,p.group].filter(Boolean).join(" · "))+'</span></td>';
+    cols.forEach(function(c){
+      if(d){ h += '<td>'+esc((d.values||{})[c.key]||"")+'</td>'; return; }
+      if(SV.closed){ h += '<td></td>'; return; }
+      var cur = (SV.sel[p.emp_no]||{})[c.key]||"";
+      h += '<td><select data-key="'+esc(c.key)+'"><option value="">선택</option>'+(c.options||[]).map(function(o){ return '<option'+(o===cur?' selected':'')+'>'+esc(o)+'</option>'; }).join("")+'</select></td>';
+    });
+    h += '<td>'+(d? '<span class="ok">🔒 입력 완료</span>' : '<span class="no">'+(SV.closed?"미입력(마감)":"미입력")+'</span>')+'</td></tr>';
+  });
+  h += '</tbody></table>';
+  $("sv-table").innerHTML = SV.people.length? h : '<div class="empty">대상 인원이 없어요.</div>';
+  $("sv-info").textContent = svScopeOpt().label+" · 대상 "+SV.people.length+"명 · 입력 완료 "+nd+"명"+(def.deadline? " · 마감 "+def.deadline+(SV.closed?" (마감됨)":"") : "");
+  svUpdateUi();
+}
+async function svSave(){
+  var def = SV.cur, rows = [];
+  SV.people.forEach(function(p){
+    if(SV.done[p.emp_no]) return;
+    var s = SV.sel[p.emp_no]||{}, vals = {}, got = 0;
+    def.columns.forEach(function(c){ if(s[c.key]){ vals[c.key] = s[c.key]; got++; } });
+    if(got===def.columns.length) rows.push({empNo:p.emp_no,name:p.name,dept:p.dept,values:vals});
+  });
+  if(!rows.length) return;
+  if(!(await ask(rows.length+"명의 입력을 저장할까요?\n저장하면 앱에서는 수정할 수 없어요. (수정은 인사지원팀에 요청해 주세요.)"))) return;
+  $("sv-save").disabled = true;
+  try{
+    var j = await svGas({action:"save",survey:def.id,by:String(S.user.emp_no||""),rows:rows});
+    var ok = 0, dup = 0, bad = 0;
+    Object.keys(j.results||{}).forEach(function(k){ var v = j.results[k]; if(v==="ok") ok++; else if(v==="dup") dup++; else bad++; });
+    var keep = SV.sel; await svLoadPeople(); 
+    Object.keys(keep).forEach(function(k){ if(!SV.done[k]) SV.sel[k] = keep[k]; }); svDraw();
+    var msg = ok+"명 저장했어요.";
+    if(dup) msg += "\n이미 저장된 "+dup+"명은 건너뛰었어요.";
+    if(bad) msg += "\n값이 올바르지 않은 "+bad+"명은 저장되지 않았어요.";
+    await tell(msg);
+  }catch(e){ svUpdateUi(); await tell("저장하지 못했어요.\n"+(e.message||e)); }
+}
+async function svBack(){
+  var c = svSelCount();
+  if((c.full||c.part) && !(await ask("저장하지 않은 선택이 있어요.\n목록으로 나가면 사라져요. 계속할까요?"))) return;
+  SV.cur = null; SV.serial++; $("sv-detail").hidden = true; $("sv-main").hidden = false;
+}
 function showTab(which){
-  var m = which==="master";
-  $("v-sheet").hidden = m; $("v-master").hidden = !m;
-  $("tab-sheet").classList.toggle("on", !m); $("tab-master").classList.toggle("on", m);
+  var m = which==="master", sv = which==="survey";
+  $("v-sheet").hidden = m||sv; $("v-master").hidden = !m; $("v-survey").hidden = !sv;
+  $("tab-sheet").classList.toggle("on", !m&&!sv); $("tab-master").classList.toggle("on", m); $("tab-survey").classList.toggle("on", sv);
   if(m){ if(!$("mt-date").value) $("mt-date").value = ymd(new Date()); if(!M.loaded) mLoad(); else drawMaster(); }
+  if(sv && !SV.loaded) svLoadList();
 }
 
 /* ───────── 이벤트 연결 ───────── */
@@ -1488,6 +1690,17 @@ $("sheet").addEventListener("click", function(e){
 });
 $("tab-sheet").onclick = function(){ showTab("sheet"); };
 $("tab-master").onclick = function(){ if(S.seat.editing){ tell("자리 편집 중입니다. '자리 확정'을 누른 뒤 이동하세요."); return; } showTab("master"); };
+$("tab-survey").onclick = function(){ if(S.seat.editing){ tell("자리 편집 중입니다. '자리 확정'을 누른 뒤 이동하세요."); return; } showTab("survey"); };
+$("sv-refresh").onclick = function(){ svLoadList(); };
+$("sv-list").addEventListener("click", function(e){ var b = e.target.closest("button[data-i]"); if(b) svOpen(SV.defs[+b.dataset.i]); });
+$("sv-back").onclick = svBack;
+$("sv-scope").onchange = function(){ svLoadPeople(); };
+$("sv-save").onclick = svSave;
+$("sv-table").addEventListener("change", function(e){
+  var sel = e.target; if(sel.tagName!=="SELECT") return;
+  var tr = sel.closest("tr[data-no]"); if(!tr) return;
+  var no = tr.dataset.no; SV.sel[no] = SV.sel[no]||{}; SV.sel[no][sel.dataset.key] = sel.value; svUpdateUi();
+});
 $("mt-load").onclick = mGuardedLoad;
 $("mt-date").addEventListener("keydown", function(e){ if(e.key==="Enter") mGuardedLoad(); });
 $("mt-prev").onclick = function(){ mShift(-1); };
