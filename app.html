@@ -1260,8 +1260,51 @@ async function showRequestDetail(r){
   if(sl==="거절" && r.reject_reason) rows.push(cell("거절 사유", r.reject_reason, true));
   var box = document.createElement("div");
   box.innerHTML = '<table style="border-collapse:collapse;width:100%;font-size:13px;table-layout:auto">'+rows.map(function(x){ return '<tr>'+x+'</tr>'; }).join("")+'</table>';
-  var res = await modal({text:"요청 상세 #"+(r.id||""),body:box,wide:true,buttons:[{label:"근태현황표에서 보기",value:"jump"},{label:"닫기",value:true,primary:true}],cancelValue:true});
+  var hist = null, d0 = reqData(r) || {};
+  if(String(r.request_type||"").toUpperCase()==="ATTENDANCE_CHANGE" && d0.attendance_id){
+    hist = document.createElement("div"); hist.style.marginTop = "12px";
+    hist.innerHTML = '<div style="color:var(--sub);font-size:12px">현재 출퇴근 기록과 변경 이력을 불러오는 중…</div>';
+    box.appendChild(hist);
+  }
+  var shown = true;
+  var p = modal({text:"요청 상세 #"+(r.id||""),body:box,xwide:true,buttons:[{label:"근태현황표에서 보기",value:"jump"},{label:"닫기",value:true,primary:true}],cancelValue:true});
+  if(hist) loadAttendanceHistory(r, d0.attendance_id, hist, function(){ return shown; });
+  var res = await p; shown = false;
   if(res==="jump") jumpTo(r);
+}
+var CHANGE_TYPE_LABEL = {REQUEST_APPROVED:"앱 변경 요청 승인", ADMIN_MANUAL:"관리자 수동", MANUAL:"관리자 수동", ADMIN_EDIT:"관리자 수동"};
+async function loadAttendanceHistory(r, aid, host, alive){
+  var cur = null, his = null, errs = [];
+  await Promise.all([
+    api("GET","/api/attendances/"+aid).then(function(j){ cur = j.data||null; }).catch(function(e){ errs.push(e.message||String(e)); }),
+    api("GET","/api/attendances/"+aid+"/change-history").then(function(j){ his = j.data||[]; }).catch(function(e){ errs.push(e.message||String(e)); })
+  ]);
+  if(!alive()) return;
+  var d = reqData(r) || {}, tm = function(v){ return v? formatTimestampKST(v).slice(0,16) : ""; };
+  var min = function(v){ return v? formatTimestampKST(v).slice(0,16) : ""; };
+  var th = 'style="text-align:center;padding:6px 8px;background:#f1f5f9;color:var(--sub);border:1px solid #e2e8f0;white-space:nowrap;font-size:12px"';
+  var td = 'style="text-align:center;padding:6px 8px;border:1px solid #e2e8f0;font-size:12px;white-space:nowrap"';
+  var html = "";
+  if(cur){
+    var rows = [["출근", r.original_check_in_time, d.check_in_time, cur.check_in_time], ["퇴근", r.original_check_out_time, d.check_out_time, cur.check_out_time]];
+    html += '<div style="font-weight:bold;margin:2px 0 6px">신청과 현재 기록 비교</div><table style="border-collapse:collapse;width:100%"><tr><th '+th+'></th><th '+th+'>신청 시점 기록</th><th '+th+'>신청한 시각</th><th '+th+'>현재 기록</th><th '+th+'>판정</th></tr>'+
+      rows.map(function(x){
+        var want = min(x[2]), now = min(x[3]), diff = want && now && want!==now;
+        return '<tr><th '+th+'>'+x[0]+'</th><td '+td+'>'+esc(min(x[1])||"-")+'</td><td '+td+'>'+esc(want||"-")+'</td><td '+td+(diff?' ><b style="color:#b91c1c">'+esc(now)+'</b>':'>'+esc(now||"-"))+'</td><td '+td+'>'+(!want?'-':(diff?'<b style="color:#b91c1c">신청 후 수정됨</b>':'<span style="color:#15803d">신청과 일치</span>'))+'</td></tr>';
+      }).join("")+'</table>';
+  }
+  if(his){
+    html += '<div style="font-weight:bold;margin:12px 0 6px">출퇴근 변경 이력 <span style="font-weight:normal;color:var(--sub);font-size:12px">총 '+his.length+'건</span></div>';
+    if(!his.length) html += '<div style="color:var(--sub);font-size:12px">변경 이력이 없습니다.</div>';
+    else html += '<div style="overflow-x:auto"><table style="border-collapse:collapse;width:100%"><tr><th '+th+'>변경일시</th><th '+th+'>유형</th><th '+th+'>대상</th><th '+th+'>변경 전</th><th '+th+'>변경 후</th><th '+th+'>변경자</th><th '+th+'>사유</th></tr>'+
+      his.slice().sort(function(a,b){ return String(b.changed_at).localeCompare(String(a.changed_at)); }).map(function(h){
+        var mine = String(h.request_id||"")===String(r.id);
+        return '<tr'+(mine?' style="background:#eff6ff"':'')+'><td '+td+'>'+esc(tm(h.changed_at))+'</td><td '+td+'>'+esc(CHANGE_TYPE_LABEL[h.change_type]||h.change_type||"-")+(mine?' <span style="color:#1d4ed8;font-size:11px">(이 요청)</span>':'')+'</td><td '+td+'>'+(h.field_name==="check_in_time"?"출근":(h.field_name==="check_out_time"?"퇴근":esc(h.field_name||"-")))+'</td><td '+td+'>'+(h.before_time?esc(tm(h.before_time)):'<span style="background:#e5e7eb;border-radius:3px;padding:1px 6px;font-size:11px">미체크</span>')+'</td><td '+td+'>'+esc(tm(h.after_time)||"-")+'</td><td '+td+'>'+esc(h.changed_by_name||"-")+(h.changed_by_emp_no?' <span style="color:var(--mute);font-size:11px">('+esc(h.changed_by_emp_no)+')</span>':'')+'</td><td '+td+' title="'+esc(h.reason||"")+'">'+esc(h.reason||"-")+'</td></tr>';
+      }).join("")+'</table></div>';
+  }
+  if(errs.length && !cur && !his) html = '<div style="color:var(--sub);font-size:12px">현재 출퇴근 기록과 변경 이력을 불러오지 못했습니다. 조회 권한이 없거나 기록을 찾을 수 없습니다.<br>('+esc(errs[0])+')</div>';
+  else if(errs.length) html += '<div style="color:var(--sub);font-size:12px;margin-top:6px">일부 정보를 불러오지 못했습니다. ('+esc(errs[0])+')</div>';
+  host.innerHTML = html;
 }
 function selReq(){ return S.requests.filter(function(r){return String(r.id)===String(S.reqSel);})[0]||null; }
 function updateReqSel(){
