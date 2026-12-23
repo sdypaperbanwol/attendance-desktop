@@ -150,6 +150,20 @@ table.cal td.sat{color:#2563eb}table.cal td.sun{color:#dc2626}
 table.cal td.hol{text-align:left;padding-left:10px;color:#dc2626;font-weight:bold}
 table.cal td.sh span{display:inline-block;width:66px;line-height:20px;border-radius:2px;font-size:12px;font-weight:bold}
 table.cal td.off{color:#64748b;font-size:12px}
+.seg{display:inline-flex}.seg button{border-radius:0}.seg button:first-child{border-radius:4px 0 0 4px}.seg button:last-child{border-radius:0 4px 4px 0;margin-left:-1px}
+.seg button.on{background:#1e293b;color:#fff;border-color:#1e293b}
+#v-cal .calwrap.mon{overflow:auto}
+table.calm{border-collapse:collapse;table-layout:fixed;width:100%;min-width:720px;background:#fff}
+table.calm th,table.calm td{border:1px solid #e2e8f0;text-align:center;padding:0}
+table.calm thead th{background:#f1f5f9;height:44px;font-size:12px;color:var(--sub);line-height:1.25;font-weight:bold}
+table.calm th.lb{width:50px;font-size:13px;color:#0f172a;background:#f1f5f9}
+table.calm th.sat{color:#2563eb}table.calm th.sun,table.calm th.hol{color:#dc2626}
+table.calm th.tdy{background:#dbeafe}
+table.calm td{height:64px}
+table.calm td.tdy{box-shadow:inset 0 0 0 2px #2563eb}
+table.calm td span{display:block;margin:4px 2px;line-height:50px;border-radius:3px;font-size:14px;font-weight:bold}
+table.calm td span.off{background:#e5e7eb;color:#4b5563;font-size:13px}
+.calhol{margin:8px 2px;font-size:13px;color:#dc2626}
 .s-조{background:#fef9c3;color:#854d0e}.s-야{background:#e0f2fe;color:#0369a1}.s-석{background:#ffe4e6;color:#b91c1c}
 .malist{height:320px;overflow:auto;border:1px solid var(--line);border-radius:4px;margin:6px 0}
 .mar{display:flex;gap:10px;align-items:center;padding:4px 8px;border-bottom:1px solid #eef0f4;cursor:pointer}
@@ -219,7 +233,8 @@ table.cal td.off{color:#64748b;font-size:12px}
       </div>
       <div class="view" id="v-cal" hidden>
         <div class="tool">
-          <button id="cal-prev">◀</button><b id="cal-year" style="width:70px;text-align:center;font-size:15px"></b><button id="cal-next">▶</button>
+          <span class="seg"><button id="cal-m-btn" class="on">월간(가로)</button><button id="cal-y-btn">연간(세로)</button></span>
+          <button id="cal-prev">◀</button><b id="cal-year" style="min-width:104px;text-align:center;font-size:15px"></b><button id="cal-next">▶</button>
           <button id="cal-today-btn">오늘로 이동</button>
           <span class="grow"></span>
           <span class="s-조" style="padding:1px 8px;font-weight:bold;border-radius:2px">조</span><span class="s-야" style="padding:1px 8px;font-weight:bold;border-radius:2px">야</span><span class="s-석" style="padding:1px 8px;font-weight:bold;border-radius:2px">석</span>
@@ -998,13 +1013,33 @@ function shiftBadge(dateStr, key){
   var l = shiftLabel(+dateStr.slice(0,4), +dateStr.slice(5,7), +dateStr.slice(8,10), key);
   return '<span class="sb '+((l==="조"||l==="야"||l==="석")?("s-"+l):"off")+'" title="교대 캘린더 기준 '+esc(dateStr.slice(0,10))+' '+key+'조 근무">'+l+'</span>';
 }
-var calYear = new Date().getFullYear();
+function calMonthHtml(year, month, hol){
+  var today = ymd(new Date()), n = new Date(year,month,0).getDate(), sh = {A:"",B:"",C:"",D:""}, hd = '<th class="lb">조</th>', names = [];
+  var SHORT = {"조":"조","석":"석","야":"야","주휴":"휴","유급휴무":"유"};
+  for(var d=1; d<=n; d++){
+    var dt = new Date(year,month-1,d), ds = ymd(dt), wd = dt.getDay(), isT = ds===today, hn = hol[ds];
+    if(hn) names.push(d+"일 "+hn);
+    hd += '<th class="'+(hn||wd===0?"sun":(wd===6?"sat":""))+(isT?" tdy":"")+'" title="'+ds+(hn?" "+esc(hn):"")+'">'+d+'<br>'+WEEKDAYS[wd]+'</th>';
+    ["A","B","C","D"].forEach(function(t){
+      var l = shiftLabel(year,month,d,t), c = (l==="조"||l==="야"||l==="석")?("s-"+l):"off";
+      sh[t] += '<td class="'+(isT?"tdy":"")+'"><span class="'+c+'" title="'+ds+" "+t+"조 "+l+'">'+SHORT[l]+'</span></td>';
+    });
+  }
+  var h = '<table class="calm"><thead><tr>'+hd+'</tr></thead><tbody>';
+  ["A","B","C","D"].forEach(function(t){ h += '<tr><th class="lb">'+t+'조</th>'+sh[t]+'</tr>'; });
+  h += '</tbody></table><div class="calhol">'+(names.length?("공휴일·기념일: "+esc(names.join(", "))):"이 달에는 공휴일이 없어요.")+'</div><div class="hint" style="margin:0 2px 8px">휴 = 주휴, 유 = 유급휴무 · 칸에 마우스를 올리면 날짜와 근무가 나와요.</div>';
+  return h;
+}
+var calYear = new Date().getFullYear(), calMonth = new Date().getMonth()+1, calMode = "month";
 async function calRender(scroll){
   var box = $("cal-box");
-  $("cal-year").textContent = calYear+"년";
+  $("cal-m-btn").className = calMode==="month"?"on":""; $("cal-y-btn").className = calMode==="year"?"on":"";
+  $("cal-year").textContent = calMode==="month" ? (calYear+"년 "+calMonth+"월") : (calYear+"년");
+  box.className = "calwrap"+(calMode==="month"?" mon":"");
   box.innerHTML = '<div class="empty">불러오는 중...</div>';
-  var yr = calYear, hol = await getHolidays(yr);
-  if(yr!==calYear) return;
+  var yr = calYear, mo = calMonth, md = calMode, hol = await getHolidays(yr);
+  if(yr!==calYear || mo!==calMonth || md!==calMode) return;
+  if(md==="month"){ box.innerHTML = calMonthHtml(yr, mo, hol); box.scrollTop = 0; return; }
   box.innerHTML = calHtml(yr, hol);
   var t = box.querySelector("#cal-today");
   if(t && scroll!==false) box.scrollTop = Math.max(0, t.offsetTop - box.clientHeight/3);
@@ -1534,9 +1569,16 @@ $("sheet").addEventListener("click", function(e){
 $("tab-sheet").onclick = function(){ showTab("work"); };
 $("tab-cal").onclick = function(){ if(S.seat.editing){ tell("자리 편집 중입니다. '자리 확정'을 누른 뒤 이동하세요."); return; } showTab("cal"); };
 $("helpBtn").onclick = openHelp;
-$("cal-prev").onclick = function(){ calYear--; calRender(false); };
-$("cal-next").onclick = function(){ calYear++; calRender(false); };
-$("cal-today-btn").onclick = function(){ calYear = new Date().getFullYear(); calRender(true); };
+function calStep(k){
+  if(calMode==="month"){ calMonth += k; if(calMonth<1){ calMonth = 12; calYear--; } else if(calMonth>12){ calMonth = 1; calYear++; } }
+  else calYear += k;
+  calRender(false);
+}
+$("cal-prev").onclick = function(){ calStep(-1); };
+$("cal-next").onclick = function(){ calStep(1); };
+$("cal-today-btn").onclick = function(){ var n = new Date(); calYear = n.getFullYear(); calMonth = n.getMonth()+1; calRender(true); };
+$("cal-m-btn").onclick = function(){ calMode = "month"; calRender(true); };
+$("cal-y-btn").onclick = function(){ calMode = "year"; calRender(true); };
 $("mt-scope").onchange = function(){ if(this.value!==MASTER_VAL) leaveMaster(this.value); };
 $("mt-load").onclick = mGuardedLoad;
 $("mt-date").addEventListener("keydown", function(e){ if(e.key==="Enter") mGuardedLoad(); });
