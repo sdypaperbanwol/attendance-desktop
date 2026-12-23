@@ -108,6 +108,19 @@ td.pend{background:#fef9c3}
 #modal .row{display:flex;align-items:center;gap:10px;margin:6px 0}
 #modal .row label{width:60px}
 #modal .mute{color:var(--mute);font-size:12px}
+.tabs{display:flex;gap:4px;margin-bottom:6px}
+.tabs button{padding:6px 16px;font-weight:bold;border-radius:4px 4px 0 0;background:#e5e9f0}
+.tabs button.on{background:#fff;border-color:var(--blue);color:var(--blue)}
+.view{display:flex;flex-direction:column;flex:1;min-height:0}
+td.nm .dp{font-weight:normal;font-size:10px;color:#6b7280;line-height:1.1}
+td.nm.dragn{cursor:grab}
+td.nm.over{outline:3px solid #2563eb;outline-offset:-3px}
+td.nm.dragging{opacity:.4}
+#modal .m.wide{min-width:640px;max-width:760px}
+.malist{height:320px;overflow:auto;border:1px solid var(--line);border-radius:4px;margin:6px 0}
+.mar{display:flex;gap:10px;align-items:center;padding:4px 8px;border-bottom:1px solid #eef0f4;cursor:pointer}
+.mar:hover{background:#f8fafc}
+.mar .c1{width:80px;font-weight:bold}.mar .c2{width:80px;color:var(--sub)}.mar .c3{width:60px;color:var(--sub)}.mar .c4{flex:1;color:var(--sub)}.mar .c5{width:56px;color:var(--green);font-size:12px}
 #toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:#1f2937;color:#fff;padding:8px 16px;border-radius:6px;z-index:60;opacity:0;transition:opacity .2s;pointer-events:none}
 #toast.on{opacity:.95}
 </style>
@@ -137,7 +150,8 @@ td.pend{background:#fef9c3}
   </header>
   <div class="panes">
     <section class="pane" id="left">
-      <h2>근태현황표</h2>
+      <div class="tabs"><button id="tab-sheet" class="on">근태현황표</button><button id="tab-master">마스터 목록</button></div>
+      <div class="view" id="v-sheet">
       <div class="tool">
         <span class="lbl">조회일자</span><input type="date" id="rp-date">
         <button id="rp-prev">전일</button><button id="rp-today">오늘</button><button id="rp-next">다음날</button>
@@ -150,6 +164,20 @@ td.pend{background:#fef9c3}
       </div>
       <div class="info"><span class="n" id="rp-info"></span><span id="rp-warn" style="color:var(--red)"></span></div>
       <div class="sheetwrap" id="sheet"><div class="empty">조회 중...</div></div>
+      </div>
+      <div class="view" id="v-master" hidden>
+        <div class="tool">
+          <span class="lbl">조회일자</span><input type="date" id="mt-date">
+          <button id="mt-prev">전일</button><button id="mt-today">오늘</button><button id="mt-next">다음날</button>
+          <button id="mt-load" class="primary">조회</button>
+          <span style="width:10px"></span>
+          <button id="mt-add">사람 추가</button><button id="mt-seat">자리 편집</button><button id="mt-seatcancel" hidden>취소</button><button id="mt-del">빼기</button>
+          <span class="grow"></span>
+          <button id="mt-save" disabled>변경사항 저장</button>
+        </div>
+        <div class="info"><span class="n" id="mt-info"></span></div>
+        <div class="sheetwrap" id="msheet"><div class="empty">마스터 목록 탭을 열면 조회해요.</div></div>
+      </div>
     </section>
     <section class="pane" id="right">
       <h2>요청관리</h2>
@@ -179,7 +207,7 @@ td.pend{background:#fef9c3}
 <script>
 "use strict";
 /* ───────── 상수 ───────── */
-var APP_VERSION = "web 1.0";
+var APP_VERSION = "web 1.1";
 var BOSS_RANKS = ["부장","이사","상무","전무","부사장","사장","회장"];
 var EDIT_ROLES = ["MANAGER","DEPT_MANAGER","DEPT_VIEWER"];
 var APPROVE_ROLES = ["MANAGER","DEPT_MANAGER"];
@@ -211,6 +239,7 @@ function modal(opts){ /* {text, body(el), buttons:[{label,value,primary}], onOpe
   return new Promise(function(resolve){
     modalQueue = modalQueue.then(function(){ return new Promise(function(done){
       $("m-text").textContent = opts.text||"";
+      document.querySelector("#modal .m").classList.toggle("wide", !!opts.wide);
       var body = $("m-body"); body.innerHTML = "";
       if(opts.body) body.appendChild(opts.body);
       var btns = $("m-btns"); btns.innerHTML = "";
@@ -399,7 +428,8 @@ function enterMain(){
   $("scopeChip").textContent = "조회 가능 부서 "+S.scope.options.length+"개";
   $("rp-confirm").disabled = !canConfirm();
   buildScopeSelect(S.scope.default_label || (S.scope.options[0]&&S.scope.options[0].label) || "");
-  $("rp-date").value = ymd(new Date());
+  $("rp-date").value = ymd(new Date()); $("mt-date").value = ymd(new Date());
+  M.loaded = false; M.pending = {}; M.editing = false; M.sel = null; M.rows = {}; M.byKey = {}; updateMPendingUi(); showTab("sheet");
   var t = new Date(), first = new Date(t.getFullYear(),t.getMonth(),1), last = new Date(t.getFullYear(),t.getMonth()+1,0);
   $("rq-start").value = ymd(first); $("rq-end").value = ymd(last);
   loadReport();
@@ -647,8 +677,11 @@ function timeCell(r){
   if(a||b) bottom = '<span class="'+(r.bc_in_bad?"bad":"")+'">'+esc(a)+'</span>~<span class="'+(r.bc_out_bad?"bad":"")+'">'+esc(b)+'</span>';
   return {top:top,bottom:bottom};
 }
-function rowCells(r, blk, idx){
-  if(!r) return '<td></td><td></td><td></td><td></td><td></td>';
+function rowCells(r, blk, idx, mo){
+  if(!r){
+    if(mo && mo.edit) return '<td class="nm over-slot" data-blk="'+mo.blk+'" data-idx="'+idx+'"></td><td></td><td></td><td></td><td></td>';
+    return '<td></td><td></td><td></td><td></td><td></td>';
+  }
   var ed = canEdit() && r.schedule_id!=null;
   var pc = r._pcols||{};
   var tc = timeCell(r);
@@ -657,7 +690,13 @@ function rowCells(r, blk, idx){
   var tip = [r.bc_info, r.late_info].filter(Boolean).join("\n");
   var sg = r.dept_confirm==="완료" ? '<td class="sg ro">✔ 확인</td>' : (r.need_self? '<td class="sg need ro">미확인</td>' : '<td class="sg ro"></td>');
   var lateCls = r.late? " latebox":"";
-  return '<td class="nm'+(S.selEmp===key?" sel":"")+'" data-key="'+esc(key)+'">'+(r.late?'<span class="late" title="'+esc(r.late_info)+'">✎</span>':"")+esc(r.name)+(r.warn?' <span title="서버의 조와 확정한 자리의 조가 다름" style="color:#ea580c;font-size:11px">⚠</span>':"")+'</td>'+
+  var nmSel = (mo? M.sel : S.selEmp)===key, nmExtra = "", dpHtml = "";
+  if(mo){
+    if(mo.edit) nmExtra = ' dragn" draggable="true" data-blk="'+mo.blk+'" data-idx="'+idx;
+    var dp = String(r.dept||"").replace("반월 ","");
+    if(dp) dpHtml = '<div class="dp">'+esc(dp)+'</div>';
+  }
+  return '<td class="nm'+(nmSel?" sel":"")+nmExtra+'" data-key="'+esc(key)+'">'+(r.late?'<span class="late" title="'+esc(r.late_info)+'">✎</span>':"")+esc(r.name)+(r.warn?' <span title="서버의 조와 확정한 자리의 조가 다름" style="color:#ea580c;font-size:11px">⚠</span>':"")+dpHtml+'</td>'+
     '<td class="tm'+(ed?"":" ro")+(pc.time?" pend":"")+lateCls+'" data-k="time" data-key="'+esc(key)+'" title="'+esc(tip)+'">'+(tc.top?'<div class="t1">'+esc(tc.top)+'</div>':"")+'<div class="t2">'+tc.bottom+'</div></td>'+
     '<td class="ot'+(ed?"":" ro")+(pc.ot?" pend":"")+lateCls+'" data-k="ot" data-key="'+esc(key)+'">'+esc(ot)+'</td>'+
     '<td class="nt'+(ed?"":" ro")+(pc.note?" pend":"")+lateCls+'" data-k="note" data-key="'+esc(key)+'" title="'+esc(r.note_raw||"")+'">'+esc(r.note_raw||"")+'</td>'+sg;
@@ -684,8 +723,9 @@ function drawSheet(){
   fitNotes();
   if(S.highlight){ var el = document.querySelector('td.nm[data-key="'+S.highlight+'"]'); if(el){ S.selEmp=S.highlight; el.classList.add("sel"); el.scrollIntoView({block:"center"}); } S.highlight=null; }
 }
-function fitNotes(){ /* 내용이 칸을 넘으면 글씨를 한 단계씩 줄인다 (최소 6px, 그래도 넘치면 말줄임) */
-  document.querySelectorAll("#sheet td.nt").forEach(function(td){
+function fitNotes(){ fitNotesIn($("sheet")); }
+function fitNotesIn(root){ /* 내용이 칸을 넘으면 글씨를 한 단계씩 줄인다 (최소 6px, 그래도 넘치면 말줄임) */
+  root.querySelectorAll("td.nt").forEach(function(td){
     if(!td.textContent) return;
     var fs = 11; td.style.fontSize = fs+"px";
     var wrap = document.createElement("div"); wrap.style.cssText = "overflow:hidden;max-height:44px;word-break:keep-all;display:flex;align-items:center;justify-content:center;height:44px";
@@ -700,9 +740,10 @@ function fitNotes(){ /* 내용이 칸을 넘으면 글씨를 한 단계씩 줄�
 function findRow(key){ return S.sheet? S.sheet.all.filter(function(r){return rowKey(r)===key;})[0] : null; }
 function markPending(r, kind){
   r._pcols = r._pcols||{}; r._pcols[kind]=true;
-  var e = S.pending[r.schedule_id] || (S.pending[r.schedule_id] = {schedule_id:r.schedule_id,employee_id:r.employee_id,emp_no:r.emp_no,name:r.name,adjusted_is_next_day:r.adjusted_is_next_day});
+  var P = r._m? M.pending : S.pending;
+  var e = P[r.schedule_id] || (P[r.schedule_id] = {schedule_id:r.schedule_id,employee_id:r.employee_id,emp_no:r.emp_no,name:r.name,adjusted_is_next_day:r.adjusted_is_next_day});
   e.adj_start=r.adj_start; e.adj_end=r.adj_end; e.overtime_minutes=r.overtime_minutes_raw; e.note=r.note_raw;
-  updatePendingUi(); drawSheet();
+  if(r._m){ updateMPendingUi(); drawMaster(); } else { updatePendingUi(); drawSheet(); }
 }
 async function editTime(r){
   var wrap = document.createElement("div");
@@ -744,28 +785,29 @@ async function editText(r, kind){
   }
   markPending(r, kind);
 }
-async function savePending(){
-  var items = Object.keys(S.pending).map(function(k){return S.pending[k];});
+async function savePending(){ return savePendingOf(S.pending, S.loadedDate, $("rp-save"), updatePendingUi, loadReport); }
+async function savePendingOf(P, workDate, btn, updUi, reload){
+  var items = Object.keys(P).map(function(k){return P[k];});
   if(!items.length) return;
   if(!(await ask(items.length+"건의 변경사항을 저장하시겠습니까?"))) return;
-  $("rp-save").disabled = true;
+  btn.disabled = true;
   var ok=0, fail=[];
   for(var i=0;i<items.length;i++){
     var it = items[i];
     try{
       if(it.employee_id==null||it.schedule_id==null) throw new Error("employee_id/schedule_id 정보가 없어 저장할 수 없습니다.");
       await api("PUT","/api/work-status/report-adjustments",null,{
-        schedule_id:parseInt(it.schedule_id,10), employee_id:parseInt(it.employee_id,10), work_date:S.loadedDate,
+        schedule_id:parseInt(it.schedule_id,10), employee_id:parseInt(it.employee_id,10), work_date:workDate,
         adjusted_start_time:hhmmToApi(it.adj_start), adjusted_end_time:hhmmToApi(it.adj_end),
         overtime_minutes:it.overtime_minutes===undefined?null:it.overtime_minutes,
         adjusted_is_next_day:!!it.adjusted_is_next_day, note:it.note||null});
-      ok++; delete S.pending[it.schedule_id];
+      ok++; delete P[it.schedule_id];
     }catch(e){ fail.push(it.name+"("+it.emp_no+"): "+(e.message||e)); }
   }
-  updatePendingUi();
+  updUi();
   if(fail.length) await tell(ok+"건 저장 완료, "+fail.length+"건 실패:\n- "+fail.slice(0,10).join("\n- "));
   else toast(ok+"건 저장되었습니다.");
-  await loadReport();
+  await reload();
 }
 async function deptConfirm(){
   if(!canConfirm()){ await tell("부서 확인 권한이 없습니다."); return; }
@@ -946,6 +988,237 @@ async function jumpTo(r){
   await loadReport();
 }
 
+/* ───────── 마스터 목록 ───────── */
+var M = {left:[],right:[],rows:{},byKey:{},pending:{},loadedDate:"",editing:false,work:null,sel:null,loaded:false,summary:"",serial:0};
+var M_SLOT_W = [6.5,10.5,4,8.5,6.5,6.5,10.5,4,8.5,6.5];
+function trimTail(a){ a=a.slice(); while(a.length && !a[a.length-1]) a.pop(); return a; }
+function mPendingCount(){ return Object.keys(M.pending).length; }
+function updateMPendingUi(){
+  var n = mPendingCount(), b = $("mt-save");
+  b.textContent = n? "변경사항 저장 ("+n+")" : "변경사항 저장";
+  b.disabled = !n; b.classList.toggle("primary", n>0);
+}
+function mLayout(items){
+  var ids = items.map(function(it){ return String(it.employee_id); });
+  var saved = (S.cfg.master_layouts||{})[masterKey()];
+  var left, right;
+  if(saved && typeof saved==="object" && !Array.isArray(saved)){
+    left = (saved.left||[]).map(function(i){ return i? String(i):""; });
+    right = (saved.right||[]).map(function(i){ return i? String(i):""; });
+  } else { var half = Math.floor((ids.length+1)/2); left = ids.slice(0,half); right = ids.slice(half); }
+  var have = {}, seen = {}; ids.forEach(function(i){ have[i]=1; });
+  function clean(col){ return col.map(function(i){ if(i && (!have[i] || seen[i])) i=""; if(i) seen[i]=1; return i; }); }
+  left = clean(left); right = clean(right);
+  ids.forEach(function(i){ if(!seen[i]){ left.push(i); seen[i]=1; } });
+  return {left:trimTail(left), right:trimTail(right)};
+}
+async function mSaveItems(items){ var l = Object.assign({}, S.cfg.master_lists||{}); l[masterKey()] = items; await saveCfg({master_lists:l}); }
+async function mSaveLayout(left, right){ var l = Object.assign({}, S.cfg.master_layouts||{}); l[masterKey()] = {left:trimTail(left), right:trimTail(right)}; await saveCfg({master_layouts:l}); }
+function interestChanged(){ if($("rq-view").value==="내 관심 목록") loadRequests(); else updateScopeInfo(); }
+function mInfo(t){ $("mt-info").textContent = t!==undefined? t : (M.summary||""); }
+function mSeatBlock(){
+  if(!M.editing) return false;
+  tell("자리 편집 중입니다. '자리 확정'이나 '취소'를 먼저 눌러 주세요."); return true;
+}
+async function mDiscardOk(why){
+  if(!mPendingCount()) return true;
+  if(!(await ask("저장하지 않은 변경사항이 "+mPendingCount()+"건 있습니다.\n"+why+"하면 변경사항이 사라집니다. 계속하시겠습니까?"))) return false;
+  M.pending = {}; updateMPendingUi(); return true;
+}
+async function mGuardedLoad(){
+  if(mSeatBlock()){ if(M.loadedDate) $("mt-date").value = M.loadedDate; return; }
+  if(!(await mDiscardOk("조회"))){ if(M.loadedDate) $("mt-date").value = M.loadedDate; return; }
+  await mLoad();
+}
+async function mLoad(){
+  var date = $("mt-date").value; if(!date) return;
+  var my = ++M.serial;
+  var items = masterList(), l = mLayout(items); M.left = l.left; M.right = l.right;
+  M.loadedDate = date; M.loaded = true; M.pending = {}; updateMPendingUi();
+  if(!items.length){ M.rows = {}; M.byKey = {}; M.summary = ""; drawMaster(); mInfo("목록이 비어 있어요. '사람 추가'로 이름이나 사번을 검색해서 담아 주세요."); return; }
+  mInfo("조회 중...");
+  var groups = {}, order = [];
+  items.forEach(function(it){ var k = String(it.scope_id)+"|"+(it.include_desc!==false); if(!groups[k]){ groups[k] = {sid:String(it.scope_id),inc:it.include_desc!==false}; order.push(k); } });
+  var results = await Promise.all(order.map(function(k){ var g = groups[k];
+    return api("GET","/api/work-status/report",{work_date:date,department_id:g.sid,include_descendants:String(g.inc)})
+      .then(function(j){ return {k:k,data:j.data||{}}; }, function(e){ return {k:k,err:e.message||String(e)}; }); }));
+  if(my!==M.serial) return;
+  var found = {}, errors = {};
+  results.forEach(function(res){
+    if(res.err){ errors[res.k] = res.err; return; }
+    (res.data.groups||[]).forEach(function(g){ (g.rows||[]).forEach(function(r){ var id = String(r.employee_id); if(!found[id]) found[id] = [g.label||"", r]; }); });
+  });
+  var real = []; M.rows = {}; M.byKey = {};
+  items.forEach(function(it){
+    var eid = String(it.employee_id), hit = found[eid], d;
+    if(hit){
+      d = reportRowToDict(hit[1], hit[0], classifyStrict(hit[0])||"미분류"); d.dept = it.dept_name||hit[0]; real.push(d);
+    } else {
+      var failed = !!errors[String(it.scope_id)+"|"+(it.include_desc!==false)];
+      var msg = failed? "조회 실패(범위 오류)" : "해당일 기록 없음";
+      d = {employee_id:it.employee_id,schedule_id:null,emp_no:it.emp_no||("e"+eid),name:it.name||"",dept:it.dept_name||"",
+        check_in:"-",check_out:"-",adj_start:"-",adj_end:"-",overtime:"-",overtime_minutes_raw:null,note_raw:msg,dept_confirm:"-",adjusted_is_next_day:false};
+    }
+    d._m = true; M.rows[eid] = d; M.byKey[rowKey(d)] = d;
+  });
+  markBeaconGaps(real, date); markMissingSelf(real, date);
+  var bad = real.filter(function(d){ return d.bc_in_bad||d.bc_out_bad; }).length, nerr = Object.keys(errors).length;
+  M.summary = items.length+"명 · "+date+(bad? " · 확인 필요 "+bad+"명(빨간 글씨)":"")+(nerr? " · 조회 실패 범위 "+nerr+"개":"");
+  drawMaster(); mInfo();
+}
+function drawMaster(){
+  var box = $("msheet"), items = masterList();
+  if(!items.length && !M.editing){ box.innerHTML = '<div class="empty">목록이 비어 있어요. \'사람 추가\'로 담아 주세요.</div>'; return; }
+  var cols = M.editing? [M.work.L, M.work.R] : [M.left, M.right];
+  var per = Math.max(cols[0].length, cols[1].length, 1) + (M.editing? 1:0);
+  var h = ['<div class="sh-title" style="text-align:center;margin-left:0">마스터 목록 근태 현황</div><div class="sh-date">'+esc(M.loadedDate? dateTitle(M.loadedDate):"")+'</div>'];
+  var x = '<table class="tier"><colgroup>'+M_SLOT_W.map(function(w){ return '<col style="width:'+w+'%">'; }).join("")+'</colgroup>';
+  var cnt = cols.map(function(c){ return c.filter(function(i){ return i && M.rows[i]; }).length; });
+  x += '<tr><th class="bar first" colspan="5">'+(cnt[0]? cnt[0]+"명":"")+'</th><th class="bar first" colspan="5">'+(cnt[1]? cnt[1]+"명":"")+'</th></tr>';
+  var hd = ["성 명","근무시간","연장","내 용","서 명"];
+  var hdh = hd.map(function(c,i){ return '<th class="hd'+(i===0?" first":"")+'">'+c+'</th>'; }).join("");
+  x += '<tr>'+hdh+hdh+'</tr>';
+  for(var k=0;k<per;k++){
+    var lid = cols[0][k], rid = cols[1][k];
+    var lr = lid? (M.rows[lid]||null):null, rr = rid? (M.rows[rid]||null):null;
+    var lc = rowCells(lr,"L",k,{edit:M.editing,blk:"L"}), rc = rowCells(rr,"R",k,{edit:M.editing,blk:"R"});
+    function fst(c){ return c.replace('<td class="nm','<td class="first nm').replace('<td></td>','<td class="first"></td>'); }
+    x += '<tr class="dr">'+fst(lc)+fst(rc)+'</tr>';
+  }
+  h.push(x+'</table>');
+  h.push('<div class="notes">* 빨간 글씨 비콘은 수정출퇴근 기준으로 확인이 필요한 것입니다 (마우스를 올리면 이유가 나옵니다).</div><div class="logo">신대양제지반월(주)</div>');
+  box.innerHTML = h.join("");
+  box.querySelectorAll("td.nt").forEach(function(td){ td.dataset.fit = "1"; });
+  fitNotesIn(box);
+}
+function mSeatDrop(src, tgt, ctrl){
+  if(!src || !tgt || (src.blk===tgt.blk && src.idx===tgt.idx)) return;
+  var a = M.work[src.blk], b = M.work[tgt.blk];
+  while(a.length<=src.idx) a.push("");
+  while(b.length<=tgt.idx) b.push("");
+  if(ctrl){ var t = a[src.idx]; a[src.idx] = b[tgt.idx]; b[tgt.idx] = t; }
+  else {
+    var moving = a[src.idx]; a[src.idx] = "";
+    var di = tgt.idx;
+    if(b[di]){
+      var j = di; while(j<b.length && b[j]) j++;
+      if(j===b.length) b.push("");
+      for(var k=j;k>di;k--) b[k] = b[k-1];
+    }
+    b[di] = moving;
+  }
+  drawMaster();
+}
+async function mToggleSeat(){
+  if(!M.editing){
+    if(mPendingCount()){ await tell("저장하지 않은 변경사항이 있어요. 먼저 '변경사항 저장'을 누르고 자리를 편집하세요."); return; }
+    if(!masterList().length){ await tell("목록이 비어 있어요. '사람 추가'로 먼저 담아 주세요."); return; }
+    M.editing = true; M.work = {L:M.left.slice(), R:M.right.slice()};
+    $("mt-seat").textContent = "자리 확정"; $("mt-seat").classList.add("primary"); $("mt-seatcancel").hidden = false;
+    mInfo("자리 편집 중 — 이름을 끌어서 옮기세요 (끼워 넣기, Ctrl=교환). 끝나면 '자리 확정'");
+    drawMaster();
+  } else {
+    M.left = trimTail(M.work.L); M.right = trimTail(M.work.R);
+    await mSaveLayout(M.left, M.right);
+    mEndSeat();
+  }
+}
+function mEndSeat(){
+  M.editing = false; M.work = null;
+  $("mt-seat").textContent = "자리 편집"; $("mt-seat").classList.remove("primary"); $("mt-seatcancel").hidden = true;
+  mInfo(); drawMaster();
+}
+async function mRemove(){
+  if(mSeatBlock()) return;
+  var r = M.sel? M.byKey[M.sel] : null;
+  if(!r){ await tell("뺄 사람을 표에서 먼저 눌러 주세요."); return; }
+  if(!(await ask(r.name+"님을 목록에서 뺄까요?\n(근태 기록은 지워지지 않습니다)"))) return;
+  var eid = String(r.employee_id);
+  var items = masterList().filter(function(it){ return String(it.employee_id)!==eid; });
+  M.left = trimTail(M.left.map(function(i){ return i===eid? "":i; }));
+  M.right = trimTail(M.right.map(function(i){ return i===eid? "":i; }));
+  delete M.pending[r.schedule_id]; updateMPendingUi();
+  delete M.rows[eid]; delete M.byKey[M.sel]; M.sel = null;
+  await mSaveItems(items); await mSaveLayout(M.left, M.right);
+  drawMaster(); interestChanged();
+  if(!items.length) mInfo("목록이 비어 있어요. '사람 추가'로 이름이나 사번을 검색해서 담아 주세요.");
+}
+function bestScopeForGroup(label, fallback){
+  var g = (label||"").trim(), best = null;
+  S.scope.options.forEach(function(o){
+    var name = String(o.label).split(" (")[0].trim();
+    if(name && g.indexOf(name)===0 && (best===null || name.length>best[0].length)) best = [name,o];
+  });
+  return best? best[1] : fallback;
+}
+function personFromRow(glabel, r, searchOpt){
+  var o = bestScopeForGroup(glabel, searchOpt);
+  return {employee_id:r.employee_id, emp_no:String(r.emp_no||""), name:r.employee_name||"", position:r.employee_position||"",
+    dept_name:String(o.label||""), scope_id:String(o.department_id), include_desc:o.include_descendants!==false};
+}
+async function mAddPeople(people){
+  var items = masterList(), l = mLayout(items), left = l.left.slice(), n = 0, have = {};
+  items.forEach(function(it){ have[String(it.employee_id)] = 1; });
+  people.forEach(function(p){ var id = String(p.employee_id); if(have[id]) return; items.push(p); left.push(id); have[id] = 1; n++; });
+  if(n){ await mSaveItems(items); await mSaveLayout(left, l.right); M.left = trimTail(left); M.right = l.right; }
+  return n;
+}
+async function mAddDialog(){
+  if(mSeatBlock()) return;
+  if(!(await mDiscardOk("사람을 추가"))) return;
+  var date = $("mt-date").value || ymd(new Date());
+  var wrap = document.createElement("div");
+  wrap.innerHTML = '<div class="row" style="flex-wrap:wrap"><b>조회범위</b><select class="ma-scope" style="min-width:210px"></select><button class="ma-fetch">불러오기</button><span class="mute ma-status"></span></div>'+
+    '<div class="row"><b>검색</b><input type="text" class="ma-kw" size="22"><span class="mute">이름 또는 사번</span></div>'+
+    '<div class="malist ma-list"></div>'+
+    '<div class="row"><button class="primary ma-add">선택한 사람 추가</button><span class="mute">(더블클릭도 됩니다 · 여러 명 선택 가능)</span></div>';
+  var q = function(c){ return wrap.querySelector(c); };
+  var people = [], shown = [], added = 0, sel = {};
+  var labels = scopeLabels(), cur = curScope().label;
+  q(".ma-scope").innerHTML = labels.map(function(l){ return '<option value="'+esc(l)+'">'+esc(l)+'</option>'; }).join("");
+  q(".ma-scope").value = labels.indexOf(cur)>=0? cur : (S.scope.default_label||labels[0]||"");
+  function render(){
+    var kw = q(".ma-kw").value.trim().toLowerCase(), have = {};
+    masterList().forEach(function(it){ have[String(it.employee_id)] = 1; });
+    shown = people.filter(function(p){ var r = p[1]; return !kw || String(r.employee_name||"").toLowerCase().indexOf(kw)>=0 || String(r.emp_no||"").toLowerCase().indexOf(kw)>=0; });
+    q(".ma-list").innerHTML = shown.map(function(p,i){ var r = p[1], id = String(r.employee_id);
+      return '<div class="mar" data-i="'+i+'"><input type="checkbox" '+(sel[id]?"checked":"")+'><span class="c1">'+esc(r.employee_name||"")+'</span><span class="c2">'+esc(r.emp_no||"")+'</span><span class="c3">'+esc(r.employee_position||"")+'</span><span class="c4">'+esc(p[0])+'</span><span class="c5">'+(have[id]?"✓ 담음":"")+'</span></div>'; }).join("");
+  }
+  async function fetchPeople(){
+    var opt = scopeByLabel(q(".ma-scope").value) || curScope();
+    q(".ma-status").textContent = "불러오는 중...";
+    try{
+      var j = await api("GET","/api/work-status/report",{work_date:date,department_id:opt.department_id,include_descendants:String(opt.include_descendants!==false)});
+      people = []; ((j.data||{}).groups||[]).forEach(function(g){ (g.rows||[]).forEach(function(r){ people.push([g.label||"", r]); }); });
+      q(".ma-status").textContent = people.length+"명"; sel = {}; render();
+    }catch(e){ q(".ma-status").textContent = "불러오기 실패"; toast(e.message||String(e)); }
+  }
+  async function addRows(list){
+    var opt = scopeByLabel(q(".ma-scope").value) || curScope();
+    var n = await mAddPeople(list.map(function(p){ return personFromRow(p[0], p[1], opt); }));
+    added += n; q(".ma-status").textContent = n? n+"명 담았어요" : "이미 담겨 있어요"; sel = {}; render();
+  }
+  q(".ma-fetch").onclick = fetchPeople;
+  q(".ma-scope").onchange = fetchPeople;
+  q(".ma-kw").addEventListener("input", render);
+  q(".ma-list").addEventListener("click", function(e){
+    var row = e.target.closest(".mar"); if(!row) return;
+    var p = shown[+row.dataset.i], id = String(p[1].employee_id);
+    if(e.target.tagName!=="INPUT") sel[id] = !sel[id]; else sel[id] = e.target.checked;
+    row.querySelector("input").checked = !!sel[id];
+  });
+  q(".ma-list").addEventListener("dblclick", function(e){ var row = e.target.closest(".mar"); if(row) addRows([shown[+row.dataset.i]]); });
+  q(".ma-add").onclick = function(){ var list = shown.filter(function(p){ return sel[String(p[1].employee_id)]; }); if(list.length) addRows(list); };
+  await modal({text:"사람 추가",body:wrap,wide:true,buttons:[{label:"닫기",value:true,primary:true}],cancelValue:true,onOpen:function(){ fetchPeople(); q(".ma-kw").focus(); }});
+  if(added){ await mLoad(); interestChanged(); }
+}
+function showTab(which){
+  var m = which==="master";
+  $("v-sheet").hidden = m; $("v-master").hidden = !m;
+  $("tab-sheet").classList.toggle("on", !m); $("tab-master").classList.toggle("on", m);
+  if(m){ if(!$("mt-date").value) $("mt-date").value = ymd(new Date()); if(!M.loaded) mLoad(); else drawMaster(); }
+}
+
 /* ───────── 이벤트 연결 ───────── */
 $("lg-btn").onclick = doLogin;
 $("lg-pw").addEventListener("keydown", function(e){ if(e.key==="Enter") doLogin(); });
@@ -981,6 +1254,37 @@ $("sheet").addEventListener("click", function(e){
   var k = td.dataset.k;
   if(k==="time") editTime(r); else if(k==="ot"||k==="note") editText(r,k);
 });
+$("tab-sheet").onclick = function(){ showTab("sheet"); };
+$("tab-master").onclick = function(){ showTab("master"); };
+$("mt-load").onclick = mGuardedLoad;
+$("mt-date").addEventListener("keydown", function(e){ if(e.key==="Enter") mGuardedLoad(); });
+$("mt-prev").onclick = function(){ mShift(-1); };
+$("mt-next").onclick = function(){ mShift(1); };
+$("mt-today").onclick = function(){ if(mSeatBlock()) return; $("mt-date").value = ymd(new Date()); mGuardedLoad(); };
+function mShift(d){ if(mSeatBlock()) return; var v=$("mt-date").value; if(!v) return; var p=v.split("-"); $("mt-date").value = ymd(new Date(+p[0],+p[1]-1,+p[2]+d)); mGuardedLoad(); }
+$("mt-add").onclick = mAddDialog;
+$("mt-seat").onclick = mToggleSeat;
+$("mt-seatcancel").onclick = function(){ if(M.editing) mEndSeat(); };
+$("mt-del").onclick = mRemove;
+$("mt-save").onclick = function(){ savePendingOf(M.pending, M.loadedDate, $("mt-save"), updateMPendingUi, mLoad); };
+$("msheet").addEventListener("click", function(e){
+  var td = e.target.closest("td"); if(!td||!td.dataset.key||M.editing) return;
+  var r = M.byKey[td.dataset.key]; if(!r) return;
+  if(td.classList.contains("nm")){ M.sel = td.dataset.key; document.querySelectorAll("#msheet td.nm.sel").forEach(function(x){x.classList.remove("sel");}); td.classList.add("sel"); return; }
+  if(!canEdit() || r.schedule_id==null) return;
+  var k = td.dataset.k;
+  if(k==="time") editTime(r); else if(k==="ot"||k==="note") editText(r,k);
+});
+(function(){
+  var drag = null, ms = $("msheet");
+  function slot(e){ var t = e.target.closest ? e.target.closest("td.nm[data-blk]") : null; return t; }
+  ms.addEventListener("dragstart", function(e){ var t = slot(e); if(!t || !M.editing || !t.draggable){ e.preventDefault(); return; }
+    drag = {blk:t.dataset.blk, idx:+t.dataset.idx}; t.classList.add("dragging"); try{ e.dataTransfer.setData("text/plain","seat"); e.dataTransfer.effectAllowed="move"; }catch(x){} });
+  ms.addEventListener("dragover", function(e){ var t = slot(e); if(!t||!drag) return; e.preventDefault(); ms.querySelectorAll("td.over").forEach(function(x){x.classList.remove("over");}); t.classList.add("over"); });
+  ms.addEventListener("drop", function(e){ var t = slot(e); if(!t||!drag) return; e.preventDefault();
+    var src = drag; drag = null; mSeatDrop(src, {blk:t.dataset.blk, idx:+t.dataset.idx}, e.ctrlKey); });
+  ms.addEventListener("dragend", function(){ drag = null; ms.querySelectorAll("td.over,td.dragging").forEach(function(x){ x.classList.remove("over"); x.classList.remove("dragging"); }); });
+})();
 $("rq-view").onchange = loadRequests;
 $("rq-search").onclick = loadRequests;
 $("rq-kw").addEventListener("keydown", function(e){ if(e.key==="Enter") loadRequests(); });
@@ -990,7 +1294,7 @@ $("rq-start").onchange = loadRequests; $("rq-end").onchange = loadRequests;
 $("rq-approve").onclick = approveReq;
 $("rq-reject").onclick = rejectReq;
 $("badge").onclick = function(){ $("rq-type").value="전체"; $("rq-status").value="대기"; if($("rq-kw").value.trim()){ $("rq-kw").value=""; loadRequests(); } else renderRequests(); };
-window.addEventListener("beforeunload", function(e){ if(S.token && pendingCount()){ e.preventDefault(); e.returnValue=""; } });
+window.addEventListener("beforeunload", function(e){ if(S.token && (pendingCount()||mPendingCount())){ e.preventDefault(); e.returnValue=""; } });
 
 (async function init(){
   await loadLocal();
