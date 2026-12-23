@@ -799,7 +799,7 @@ function drawSheet(){
   h.push('<div class="notes">'+SHEET_NOTES.map(function(t){return "<div>"+esc(t)+"</div>";}).join("")+'</div><div class="logo">신대양제지반월(주)</div>');
   $("sheet").innerHTML = h.join("");
   fitNotes();
-  if(S.highlight){ var el = document.querySelector('td.nm[data-key="'+S.highlight+'"]'); if(el){ S.selEmp=S.highlight; el.classList.add("sel"); el.scrollIntoView({block:"center"}); } S.highlight=null; }
+  if(S.highlight){ var el = document.querySelector('td.nm[data-key="'+S.highlight+'"]'); if(el){ S.selEmp=S.highlight; document.querySelectorAll("#sheet td.nm.sel").forEach(function(x){x.classList.remove("sel");}); el.classList.add("sel"); el.scrollIntoView({block:"center"}); } S.highlight=null; }
 }
 function fitNotes(){ fitNotesIn($("sheet")); }
 function fitNotesIn(root){
@@ -1220,7 +1220,7 @@ function renderRequests(){
       '<td>'+esc(tl)+'</td>'+
       '<td class="ct">'+esc(requestContent(r)).replace(/ · /g,'<br>')+'</td>'+
       '<td>'+esc(wd)+'</td>'+
-      '<td class="rs" title="'+esc(why)+'"><div class="clamp">'+esc(why||"-")+'</div>'+(sl==="거절"&&r.reject_reason?'<span class="rj" title="'+esc(r.reject_reason)+'">거절: '+esc(r.reject_reason)+'</span>':'')+'</td>'+
+      '<td class="rs" title="'+esc(why)+'"><div class="clamp">'+esc(why||"-")+'</div>'+'</td>'+
       '<td class="stc"><span class="st-'+sl+'">'+sl+'</span>'+(r.processed_by_name?'<span class="sub2">'+esc(r.processed_by_name)+'</span>':'')+'</td>';
     tr.onclick = function(){ S.reqSel = r.id; renderRequests(); };
     tr.ondblclick = function(){ jumpTo(r); };
