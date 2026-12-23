@@ -124,7 +124,6 @@ tr.rq.sel{background:#dbeafe}
 #modal .row{display:flex;align-items:center;gap:10px;margin:6px 0}
 #modal .row label{width:60px}
 #modal .mute{color:var(--mute);font-size:12px}
-#gd-frame{flex:1;width:100%;min-height:0;border:1px solid var(--line);border-radius:4px;background:#fff}
 .tabs{display:flex;gap:4px;margin-bottom:6px}
 .tabs button{padding:6px 16px;font-weight:bold;border-radius:4px 4px 0 0;background:#e5e9f0}
 .tabs button.on{background:#fff;border-color:var(--blue);color:var(--blue)}
@@ -136,6 +135,11 @@ td.nm.dragging{opacity:.4}
 #modal .m.wide{min-width:640px;max-width:760px}
 #modal .m.xwide{min-width:830px;max-width:900px}
 .calwrap{height:520px;overflow:auto;border:1px solid var(--line);border-radius:4px}
+#v-cal .calwrap{flex:1;height:auto;min-height:0;background:#fff}
+#v-cal table.cal{width:100%}
+#modal .m.huge{min-width:min(1100px,94vw);max-width:94vw}
+.sb{display:inline-block;margin-left:8px;padding:0 7px;line-height:17px;border-radius:2px;font-size:11px;font-weight:bold;vertical-align:1px}
+.sb.off{background:#e5e7eb;color:#4b5563}
 table.cal{border-collapse:collapse;table-layout:fixed;width:802px}
 table.cal th{position:sticky;top:0;background:#f1f5f9;height:32px;font-size:12px;color:var(--sub);border-bottom:1px solid #cbd5e1;border-left:1px solid #e2e8f0;z-index:1}
 table.cal td{height:30px;text-align:center;border-bottom:1px solid #e2e8f0;border-left:1px solid #e2e8f0;padding:0}
@@ -176,12 +180,12 @@ table.cal td.off{color:#64748b;font-size:12px}
     <span class="chip blue" id="scopeChip"></span>
     <span class="chip" id="badge" title="누르면 미승인 요청만 보여요">미승인 요청 조회 중...</span>
     <span class="sp"></span>
-    <button id="calBtn">교대 캘린더</button>
+    <button id="helpBtn">도움말</button>
     <button id="logoutBtn">로그아웃</button>
   </header>
   <div class="panes">
     <section class="pane" id="left">
-      <div class="tabs"><button id="tab-sheet" class="on">근태현황표</button><button id="tab-guide">도움말</button></div>
+      <div class="tabs"><button id="tab-sheet" class="on">근태현황표</button><button id="tab-cal">교대 캘린더</button></div>
       <div class="view" id="v-sheet">
       <div class="tool">
         <span class="lbl">조회일자</span><input type="date" id="rp-date">
@@ -213,9 +217,14 @@ table.cal td.off{color:#64748b;font-size:12px}
         <div class="info"><span class="n" id="mt-info"></span></div>
         <div class="sheetwrap" id="msheet"><div class="empty">마스터 목록 탭을 열면 조회해요.</div></div>
       </div>
-      <div class="view" id="v-guide" hidden>
-        <div class="tool"><button id="gd-b1" class="primary">대양웍스 앱 사용법</button><button id="gd-b2">근태관리 프로그램 사용법</button><span class="grow"></span><span class="hint" style="margin:0">화면이 안 보이면 오른쪽 버튼으로 열어 주세요.</span><button id="gd-open">새 창으로 열기</button></div>
-        <iframe id="gd-frame" title="도움말" referrerpolicy="no-referrer"></iframe>
+      <div class="view" id="v-cal" hidden>
+        <div class="tool">
+          <button id="cal-prev">◀</button><b id="cal-year" style="width:70px;text-align:center;font-size:15px"></b><button id="cal-next">▶</button>
+          <button id="cal-today-btn">오늘로 이동</button>
+          <span class="grow"></span>
+          <span class="s-조" style="padding:1px 8px;font-weight:bold;border-radius:2px">조</span><span class="s-야" style="padding:1px 8px;font-weight:bold;border-radius:2px">야</span><span class="s-석" style="padding:1px 8px;font-weight:bold;border-radius:2px">석</span>
+        </div>
+        <div class="calwrap" id="cal-box"><div class="empty">교대 캘린더 탭을 열면 불러와요.</div></div>
       </div>
     </section>
     <section class="pane" id="right">
@@ -279,6 +288,7 @@ function modal(opts){
       $("m-text").textContent = opts.text||"";
       document.querySelector("#modal .m").classList.toggle("wide", !!opts.wide);
       document.querySelector("#modal .m").classList.toggle("xwide", !!opts.xwide);
+      document.querySelector("#modal .m").classList.toggle("huge", !!opts.huge);
       var body = $("m-body"); body.innerHTML = "";
       if(opts.body) body.appendChild(opts.body);
       var btns = $("m-btns"); btns.innerHTML = "";
@@ -756,7 +766,7 @@ function drawSheet(){
     var lb=t[1], rb=t[3];
     var nl = lb? s.blocks[lb].n:0, nr = rb? s.blocks[rb].n:0, n = Math.max(nl,nr)+1;
     var x = '<table class="tier"><colgroup>'+[6.5,10.5,4,8.5,6.5,6.5,10.5,4,8.5,6.5].map(function(w){return '<col style="width:'+w+'%">';}).join("")+'</colgroup>';
-    x += '<tr><th class="bar first" colspan="5">'+esc(t[0])+'</th><th class="bar first" colspan="5">'+esc(t[2])+'</th></tr>';
+    x += '<tr><th class="bar first" colspan="5">'+esc(t[0])+shiftBadge(s.date,lb)+'</th><th class="bar first" colspan="5">'+esc(t[2])+shiftBadge(s.date,rb)+'</th></tr>';
     var hd = ["성 명","근무시간","연장","내 용","서 명"];
     x += '<tr>'+hd.map(function(c,i){return '<th class="hd'+(i===0?" first":"")+'">'+c+'</th>';}).join("")+hd.map(function(c,i){return '<th class="hd'+(i===0?" first":"")+'">'+c+'</th>';}).join("")+'</tr>';
     for(var k=0;k<n;k++){
@@ -983,26 +993,33 @@ function calHtml(year, hol){
   }
   return h.join("")+'</tbody></table>';
 }
-async function openShiftCal(){
-  var year = new Date().getFullYear();
+function shiftBadge(dateStr, key){
+  if(!/^[ABCD]$/.test(key||"") || !/^\d{4}-\d{2}-\d{2}/.test(dateStr||"")) return "";
+  var l = shiftLabel(+dateStr.slice(0,4), +dateStr.slice(5,7), +dateStr.slice(8,10), key);
+  return '<span class="sb '+((l==="조"||l==="야"||l==="석")?("s-"+l):"off")+'" title="교대 캘린더 기준 '+esc(dateStr.slice(0,10))+' '+key+'조 근무">'+l+'</span>';
+}
+var calYear = new Date().getFullYear();
+async function calRender(scroll){
+  var box = $("cal-box");
+  $("cal-year").textContent = calYear+"년";
+  box.innerHTML = '<div class="empty">불러오는 중...</div>';
+  var yr = calYear, hol = await getHolidays(yr);
+  if(yr!==calYear) return;
+  box.innerHTML = calHtml(yr, hol);
+  var t = box.querySelector("#cal-today");
+  if(t && scroll!==false) box.scrollTop = Math.max(0, t.offsetTop - box.clientHeight/3);
+  else box.scrollTop = 0;
+}
+async function openHelp(){
   var wrap = document.createElement("div");
-  wrap.innerHTML = '<div class="row" style="margin-top:0"><button class="cal-prev">◀</button><b class="cal-year" style="width:70px;text-align:center;font-size:15px"></b><button class="cal-next">▶</button><button class="cal-today" style="margin-left:10px">오늘로 이동</button><span style="flex:1"></span>'+
-    '<span class="s-조" style="padding:1px 8px;font-weight:bold;border-radius:2px">조</span><span class="s-야" style="padding:1px 8px;font-weight:bold;border-radius:2px">야</span><span class="s-석" style="padding:1px 8px;font-weight:bold;border-radius:2px">석</span></div>'+
-    '<div class="calwrap"></div>';
-  var box = wrap.querySelector(".calwrap");
-  async function render(scroll){
-    wrap.querySelector(".cal-year").textContent = year+"년";
-    box.innerHTML = '<div class="empty">불러오는 중...</div>';
-    var hol = await getHolidays(year);
-    box.innerHTML = calHtml(year, hol);
-    var t = box.querySelector("#cal-today");
-    if(t && scroll!==false) box.scrollTop = Math.max(0, t.offsetTop - box.clientHeight/3);
-    else box.scrollTop = 0;
-  }
-  wrap.querySelector(".cal-prev").onclick = function(){ year--; render(false); };
-  wrap.querySelector(".cal-next").onclick = function(){ year++; render(false); };
-  wrap.querySelector(".cal-today").onclick = function(){ var cy = new Date().getFullYear(); if(year!==cy){ year = cy; } render(true); };
-  await modal({text:"교대 캘린더",body:wrap,xwide:true,buttons:[{label:"닫기",value:true,primary:true}],cancelValue:true,onOpen:function(){ render(true); }});
+  wrap.innerHTML = '<div class="row" style="margin-top:0"><button class="hp-b1 primary">대양웍스 앱 사용법</button><button class="hp-b2">근태관리 프로그램 사용법</button><span class="grow"></span><button class="hp-open">새 창으로 열기</button></div>'+
+    '<div class="hint" style="margin:4px 0">화면이 안 보이면 오른쪽 위 버튼으로 새 창에서 열어 주세요.</div>'+
+    '<iframe class="hp-frame" title="도움말" referrerpolicy="no-referrer" style="width:100%;height:68vh;border:1px solid var(--line);border-radius:4px;background:#fff"></iframe>';
+  var fr = wrap.querySelector(".hp-frame"), b1 = wrap.querySelector(".hp-b1"), b2 = wrap.querySelector(".hp-b2");
+  function set(n){ guideNo = n; b1.classList.toggle("primary", n===1); b2.classList.toggle("primary", n===2); if(fr.getAttribute("src")!==GUIDES[n]) fr.src = GUIDES[n]; }
+  b1.onclick = function(){ set(1); }; b2.onclick = function(){ set(2); };
+  wrap.querySelector(".hp-open").onclick = function(){ window.open(GUIDES[guideNo], "_blank", "noopener"); };
+  await modal({text:"도움말",body:wrap,huge:true,buttons:[{label:"닫기",value:true,primary:true}],cancelValue:true,onOpen:function(){ set(guideNo); }});
 }
 
 /* ───────── PDF 저장 (프록시가 크롬/엣지로 변환해서 내려줌) ───────── */
@@ -1453,17 +1470,13 @@ async function mAddDialog(){
   await modal({text:"사람 추가",body:wrap,wide:true,buttons:[{label:"닫기",value:true,primary:true}],cancelValue:true,onOpen:function(){ fetchPeople(); q(".ma-kw").focus(); }});
   if(added){ await mLoad(); interestChanged(); }
 }
-function setGuide(n){
-  guideNo = n; $("gd-b1").classList.toggle("primary", n===1); $("gd-b2").classList.toggle("primary", n===2);
-  if($("gd-frame").getAttribute("src")!==GUIDES[n]) $("gd-frame").src = GUIDES[n];
-}
 function showTab(which){
-  var g = which==="guide";
+  var c = which==="cal";
   if(which==="master") S.mode = "master"; else if(which==="sheet") S.mode = "sheet";
-  var m = !g && S.mode==="master";
-  $("v-sheet").hidden = g||m; $("v-master").hidden = !m; $("v-guide").hidden = !g;
-  $("tab-sheet").classList.toggle("on", !g); $("tab-guide").classList.toggle("on", g);
-  if(g) setGuide(guideNo);
+  var m = !c && S.mode==="master";
+  $("v-sheet").hidden = c||m; $("v-master").hidden = !m; $("v-cal").hidden = !c;
+  $("tab-sheet").classList.toggle("on", !c); $("tab-cal").classList.toggle("on", c);
+  if(c){ calRender(true); }
   if(m){
     if(!M.loaded){ $("mt-date").value = $("rp-date").value || ymd(new Date()); mLoad(); }
     else { if(!$("mt-date").value) $("mt-date").value = ymd(new Date()); drawMaster(); }
@@ -1506,7 +1519,6 @@ $("rp-fav").onclick = async function(){
   buildScopeSelect(cur);
   if($("rq-view").value==="내 관심 목록") loadRequests();
 };
-$("calBtn").onclick = openShiftCal;
 $("rp-save").onclick = savePending;
 $("rp-seat").onclick = seatToggle;
 $("rp-pdf").onclick = savePdf;
@@ -1520,10 +1532,11 @@ $("sheet").addEventListener("click", function(e){
   if(k==="time") editTime(r); else if(k==="ot"||k==="note") editText(r,k);
 });
 $("tab-sheet").onclick = function(){ showTab("work"); };
-$("tab-guide").onclick = function(){ if(S.seat.editing){ tell("자리 편집 중입니다. '자리 확정'을 누른 뒤 이동하세요."); return; } showTab("guide"); };
-$("gd-open").onclick = function(){ window.open(GUIDES[guideNo], "_blank", "noopener"); };
-$("gd-b1").onclick = function(){ setGuide(1); };
-$("gd-b2").onclick = function(){ setGuide(2); };
+$("tab-cal").onclick = function(){ if(S.seat.editing){ tell("자리 편집 중입니다. '자리 확정'을 누른 뒤 이동하세요."); return; } showTab("cal"); };
+$("helpBtn").onclick = openHelp;
+$("cal-prev").onclick = function(){ calYear--; calRender(false); };
+$("cal-next").onclick = function(){ calYear++; calRender(false); };
+$("cal-today-btn").onclick = function(){ calYear = new Date().getFullYear(); calRender(true); };
 $("mt-scope").onchange = function(){ if(this.value!==MASTER_VAL) leaveMaster(this.value); };
 $("mt-load").onclick = mGuardedLoad;
 $("mt-date").addEventListener("keydown", function(e){ if(e.key==="Enter") mGuardedLoad(); });
