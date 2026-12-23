@@ -223,7 +223,7 @@ table.cal td.off{color:#64748b;font-size:12px}
 <script>
 "use strict";
 /* ───────── 상수 ───────── */
-var APP_VERSION = "web 1.4";
+var APP_VERSION = "web 1.5";
 var BOSS_RANKS = ["부장","이사","상무","전무","부사장","사장","회장"];
 var EDIT_ROLES = ["MANAGER","DEPT_MANAGER","DEPT_VIEWER"];
 var APPROVE_ROLES = ["MANAGER","DEPT_MANAGER"];
@@ -314,7 +314,13 @@ async function saveCfg(patch){
   Object.keys(patch).forEach(function(k){ S.cfg[k]=patch[k]; });
   try{ await raw("PUT","/local/config",null,patch,false); }catch(e){}
 }
-setInterval(function(){ raw("GET","/local/ping",null,null,false).catch(function(){}); }, 20000);
+function pingProxy(){ raw("GET","/local/ping",null,null,false).catch(function(){}); }
+setInterval(pingProxy, 20000);
+pingProxy(); setTimeout(pingProxy, 1500); /* 새로고침 때 이전 화면의 '닫는 중' 신호가 늦게 도착해도 취소되도록 */
+/* 창이 닫히면 프로그램도 바로 종료되도록 알린다 (새로고침이면 곧 다시 요청이 와서 취소됨) */
+window.addEventListener("pagehide", function(){
+  try{ fetch("/local/closing",{method:"POST",headers:{"X-Banwol":"1"},keepalive:true}); }catch(e){}
+});
 
 /* ───────── 값 변환 (py와 동일 규칙) ───────── */
 var MONTHS = {Jan:1,Feb:2,Mar:3,Apr:4,May:5,Jun:6,Jul:7,Aug:8,Sep:9,Oct:10,Nov:11,Dec:12};
