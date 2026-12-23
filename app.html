@@ -97,13 +97,17 @@ td.pend{background:transparent;box-shadow:inset 0 0 0 2px #2563eb}
 .rqf label{font-size:12px;font-weight:bold;color:var(--sub)}
 .rqf input[type=date],.rqf input[type=text],.rqf select{width:100%;box-sizing:border-box;height:32px;padding:4px 8px;border:1px solid #cfd6e2;border-radius:6px;background:#fff}
 .rqf input:focus,.rqf select:focus{outline:none;border-color:#2563eb;box-shadow:0 0 0 2px #dbeafe}
-.rqf .cap{font-size:11px;font-weight:bold;color:var(--blue);min-height:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rqf .cap{font-size:11px;font-weight:bold;color:var(--blue);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.rqf label.lbcap{display:flex;align-items:baseline;gap:6px;min-width:0;white-space:nowrap}
+.rqf label.lbcap .cap{flex:1}
 .rqf .srch{display:flex;gap:6px}
 .rqf .srch button{height:32px;padding:0 14px;border-radius:6px;white-space:nowrap}
 .reqlist{flex:1;overflow:auto;background:#fff;border:1px solid var(--line);border-radius:4px}
 table.rqt{border-collapse:collapse;width:100%;table-layout:fixed;font-size:12px}
-table.rqt th{position:sticky;top:0;background:#f1f5f9;color:var(--sub);font-weight:bold;text-align:left;padding:6px 6px;border-bottom:1px solid var(--line);white-space:nowrap;z-index:1}
-table.rqt td{padding:6px 6px;border-bottom:1px solid #e5e7eb;vertical-align:top;word-break:keep-all;line-height:1.35}
+table.rqt th{position:sticky;top:0;background:#f1f5f9;color:var(--sub);font-weight:bold;text-align:center;padding:6px 6px;border-bottom:1px solid var(--line);white-space:nowrap;z-index:1}
+table.rqt td{padding:6px 6px;border-bottom:1px solid #e5e7eb;vertical-align:middle;text-align:center;word-break:keep-all;line-height:1.35}
+table.rqt th.rs,table.rqt td.rs{text-align:left}
+table.rqt td .more{display:inline-block;margin-top:2px;padding:0 6px;height:18px;line-height:16px;font-size:11px;border:1px solid #93c5fd;color:#1d4ed8;background:#eff6ff;border-radius:3px;cursor:pointer}
 table.rqt td .sub2{display:block;color:var(--mute);font-size:11px}
 table.rqt td.nm,table.rqt td.ct,table.rqt td.stc{font-weight:bold}
 table.rqt td.nm .sub2,table.rqt td.stc .sub2{font-weight:normal}
@@ -237,7 +241,7 @@ table.calm td span.off{background:#e5e7eb;color:#4b5563;font-size:13px}
       <div class="rqf">
         <div class="f"><label>시작일</label><input type="date" id="rq-start"></div>
         <div class="f"><label>종료일</label><input type="date" id="rq-end"></div>
-        <div class="f"><label>보기</label><select id="rq-view"><option>내 관심 목록</option><option>현재 조회범위만</option></select><span class="cap" id="rq-scopeinfo"></span></div>
+        <div class="f"><label class="lbcap">보기<span class="cap" id="rq-scopeinfo"></span></label><select id="rq-view"><option>내 관심 목록</option><option>현재 조회범위만</option></select></div>
         <div class="f"><label>유형</label><select id="rq-type"><option>전체</option><option>출퇴근 변경</option><option>일정 등록/변경</option><option>휴가 신청</option><option>기타</option></select></div>
         <div class="f"><label>상태</label><select id="rq-status"><option>전체</option><option selected>대기</option><option>승인</option><option>거절</option><option>취소</option></select></div>
         <div class="f"><label>이름·사번 검색</label><div class="srch"><input type="text" id="rq-kw" placeholder="이름 또는 사번"><button id="rq-search" class="primary">검색</button></div></div>
@@ -1048,11 +1052,11 @@ async function calRender(scroll){
 }
 async function openHelp(){
   var wrap = document.createElement("div");
-  wrap.innerHTML = '<div class="row" style="margin-top:0"><button class="hp-b1 primary">대양웍스 앱 사용법</button><button class="hp-b2">근태관리 프로그램 사용법</button><span class="grow"></span><button class="hp-open">새 창으로 열기</button></div>'+
-    '<div class="hint" style="margin:4px 0">화면이 안 보이면 오른쪽 위 버튼으로 새 창에서 열어 주십시오.</div>'+
-    '<iframe class="hp-frame" title="도움말" referrerpolicy="no-referrer" style="width:100%;height:68vh;border:1px solid var(--line);border-radius:4px;background:#fff"></iframe>';
+  wrap.innerHTML = '<div class="row" style="margin-top:0;display:flex;align-items:center;gap:8px"><span class="seg"><button class="hp-b1 on">대양웍스 앱 사용법</button><button class="hp-b2">근태관리 프로그램 사용법</button></span><span style="flex:1"></span><button class="hp-open">↗ 지금 문서를 새 창으로</button></div>'+
+    '<div class="hint" style="margin:4px 0">문서가 보이지 않으면 오른쪽의 \'지금 문서를 새 창으로\' 버튼으로 새 창에서 열어 주십시오.</div>'+
+    '<iframe class="hp-frame" title="도움말" referrerpolicy="no-referrer" style="width:100%;height:58vh;border:1px solid var(--line);border-radius:4px;background:#fff"></iframe>';
   var fr = wrap.querySelector(".hp-frame"), b1 = wrap.querySelector(".hp-b1"), b2 = wrap.querySelector(".hp-b2");
-  function set(n){ guideNo = n; b1.classList.toggle("primary", n===1); b2.classList.toggle("primary", n===2); if(fr.getAttribute("src")!==GUIDES[n]) fr.src = GUIDES[n]; }
+  function set(n){ guideNo = n; b1.classList.toggle("on", n===1); b2.classList.toggle("on", n===2); if(fr.getAttribute("src")!==GUIDES[n]) fr.src = GUIDES[n]; }
   b1.onclick = function(){ set(1); }; b2.onclick = function(){ set(2); };
   wrap.querySelector(".hp-open").onclick = function(){ window.open(GUIDES[guideNo], "_blank", "noopener"); };
   await modal({text:"도움말",body:wrap,huge:true,buttons:[{label:"닫기",value:true,primary:true}],cancelValue:true,onOpen:function(){ set(guideNo); }});
@@ -1216,7 +1220,7 @@ function renderRequests(){
       '<td>'+esc(tl)+'</td>'+
       '<td class="ct">'+esc(requestContent(r)).replace(/ · /g,'<br>')+'</td>'+
       '<td>'+esc(wd)+'</td>'+
-      '<td title="'+esc(why)+'"><div class="clamp">'+esc(why||"-")+'</div>'+(sl==="거절"&&r.reject_reason?'<span class="rj" title="'+esc(r.reject_reason)+'">거절: '+esc(r.reject_reason)+'</span>':'')+'</td>'+
+      '<td class="rs" title="'+esc(why)+'"><div class="clamp">'+esc(why||"-")+'</div>'+(sl==="거절"&&r.reject_reason?'<span class="rj" title="'+esc(r.reject_reason)+'">거절: '+esc(r.reject_reason)+'</span>':'')+'</td>'+
       '<td class="stc"><span class="st-'+sl+'">'+sl+'</span>'+(r.processed_by_name?'<span class="sub2">'+esc(r.processed_by_name)+'</span>':'')+'</td>';
     tr.onclick = function(){ S.reqSel = r.id; renderRequests(); };
     tr.ondblclick = function(){ jumpTo(r); };
@@ -1225,10 +1229,34 @@ function renderRequests(){
   if(!n){ box.innerHTML = '<div class="empty">표시할 요청이 없습니다.</div>'; }
   else {
     var t = document.createElement("table"); t.className="rqt";
-    t.innerHTML = '<colgroup><col style="width:11%"><col style="width:12%"><col style="width:13%"><col style="width:11%"><col style="width:15%"><col style="width:13%"><col style="width:16%"><col style="width:9%"></colgroup><thead><tr><th>요청일시</th><th>이름</th><th>부서</th><th>유형</th><th>내용</th><th>대상일</th><th>사유</th><th>상태</th></tr></thead>';
+    t.innerHTML = '<colgroup><col style="width:11%"><col style="width:12%"><col style="width:13%"><col style="width:11%"><col style="width:15%"><col style="width:13%"><col style="width:16%"><col style="width:9%"></colgroup><thead><tr><th>요청일시</th><th>이름</th><th>부서</th><th>유형</th><th>내용</th><th>대상일</th><th class="rs">사유</th><th>상태</th></tr></thead>';
     t.appendChild(tb); box.appendChild(t);
+    Array.prototype.forEach.call(tb.querySelectorAll("tr.rq"), function(tr){
+      var cl = tr.querySelector("td.rs .clamp");
+      if(!cl || cl.scrollHeight <= cl.clientHeight + 1) return;
+      var rr = S.requests.filter(function(x){ return String(x.id)===tr.dataset.id; })[0];
+      var bt = document.createElement("button"); bt.type = "button"; bt.className = "more"; bt.textContent = "자세히";
+      bt.onclick = function(e){ e.stopPropagation(); showRequestDetail(rr); };
+      bt.ondblclick = function(e){ e.stopPropagation(); };
+      cl.parentNode.appendChild(bt);
+    });
   }
   updateReqSel();
+}
+async function showRequestDetail(r){
+  if(!r) return;
+  var reqAt = formatTimestampKST(r.created_at||r.requested_at), why = r.reason||r.content; if(!why || why==="-") why = "-";
+  var sl = statusLabel(r), rows = [
+    ["요청일시", reqAt||"-"], ["이름", (r.employee_name||r.name||"-")+(r.employee_position?" ("+r.employee_position+")":"")],
+    ["부서", r.department_path||r.department_name||"-"], ["유형", requestTypeLabel(r)], ["내용", requestContent(r)||"-"],
+    ["대상일", r.work_date? (r.work_date+(dowOf(r.work_date)?" ("+dowOf(r.work_date)+")":"")) : "-"], ["사유", why],
+    ["상태", sl+(r.processed_by_name?" · "+r.processed_by_name:"")]];
+  if(sl==="거절" && r.reject_reason) rows.push(["거절 사유", r.reject_reason]);
+  var box = document.createElement("div");
+  box.innerHTML = '<table style="border-collapse:collapse;width:100%;font-size:13px">'+rows.map(function(x){
+    return '<tr><th style="width:84px;text-align:left;vertical-align:top;padding:6px 8px;color:var(--sub);border-bottom:1px solid #e5e7eb;white-space:nowrap">'+esc(x[0])+'</th><td style="padding:6px 8px;border-bottom:1px solid #e5e7eb;white-space:pre-wrap;word-break:break-all">'+esc(x[1])+'</td></tr>';
+  }).join("")+'</table>';
+  await modal({text:"요청 자세히 보기",body:box,wide:true,buttons:[{label:"닫기",value:true,primary:true}],cancelValue:true});
 }
 function selReq(){ return S.requests.filter(function(r){return String(r.id)===String(S.reqSel);})[0]||null; }
 function updateReqSel(){
