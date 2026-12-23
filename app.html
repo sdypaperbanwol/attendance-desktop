@@ -86,17 +86,27 @@ td.pend{background:#fef9c3}
 .logo{float:right;font-weight:bold;font-size:17px;color:#1f4e9e;margin-top:-30px}
 .empty{color:var(--mute);padding:40px;text-align:center}
 /* 요청관리 */
+.rqf{background:#fff;border:1px solid var(--line);border-radius:8px;padding:12px;margin-bottom:8px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px 12px;box-shadow:0 1px 2px rgba(0,0,0,.04)}
+.rqf .f{display:flex;flex-direction:column;gap:4px;min-width:0}
+.rqf label{font-size:12px;font-weight:bold;color:var(--sub)}
+.rqf input[type=date],.rqf input[type=text],.rqf select{width:100%;box-sizing:border-box;height:32px;padding:4px 8px;border:1px solid #cfd6e2;border-radius:6px;background:#fff}
+.rqf input:focus,.rqf select:focus{outline:none;border-color:#2563eb;box-shadow:0 0 0 2px #dbeafe}
+.rqf .cap{font-size:11px;font-weight:bold;color:var(--blue);min-height:14px}
+.rqf .srch{display:flex;gap:6px}
+.rqf .srch button{height:32px;padding:0 14px;border-radius:6px;white-space:nowrap}
 .reqlist{flex:1;overflow:auto;background:#fff;border:1px solid var(--line);border-radius:4px}
-.rq{padding:7px 12px;border-bottom:1px solid #e5e7eb;cursor:pointer}
-.rq:hover{background:#f8fafc}
-.rq.sel{background:#dbeafe}
-.rq .l1{display:flex;align-items:baseline;gap:8px}
-.rq .l1 .nm{font-weight:bold}
-.rq .l1 .no{color:var(--mute);font-size:12px}
-.rq .l1 .tg{color:var(--sub);font-size:12px}
-.rq .l1 .st{margin-left:auto;font-weight:bold}
+table.rqt{border-collapse:collapse;width:100%;table-layout:fixed;font-size:12px}
+table.rqt th{position:sticky;top:0;background:#f1f5f9;color:var(--sub);font-weight:bold;text-align:left;padding:6px 6px;border-bottom:1px solid var(--line);white-space:nowrap;z-index:1}
+table.rqt td{padding:6px 6px;border-bottom:1px solid #e5e7eb;vertical-align:top;word-break:keep-all;line-height:1.35}
+table.rqt td .sub2{display:block;color:var(--mute);font-size:11px}
+table.rqt td.nm,table.rqt td.ct,table.rqt td.stc{font-weight:bold}
+table.rqt td.nm .sub2,table.rqt td.stc .sub2{font-weight:normal}
+table.rqt td .clamp{word-break:normal;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+table.rqt td .rj{display:block;color:#b91c1c;font-size:11px}
+tr.rq{cursor:pointer}
+tr.rq:hover{background:#f8fafc}
+tr.rq.sel{background:#dbeafe}
 .st-대기{color:#b45309}.st-승인{color:#15803d}.st-거절{color:#b91c1c}.st-취소{color:#6b7280}
-.rq .l2{color:var(--sub);font-size:12px;margin-top:2px}
 .actbar{background:#fff;border:1px solid var(--line);border-radius:4px;padding:8px 12px;margin-top:8px;display:flex;align-items:center;gap:8px}
 .actbar .selinfo{font-weight:bold;color:var(--blue);flex:1}
 /* 모달 */
@@ -197,17 +207,13 @@ table.cal td.off{color:#64748b;font-size:12px}
     </section>
     <section class="pane" id="right">
       <h2>요청관리</h2>
-      <div class="tool">
-        <span class="lbl">시작일</span><input type="date" id="rq-start">
-        <span class="lbl">종료일</span><input type="date" id="rq-end">
-        <span class="lbl">보기</span>
-        <select id="rq-view"><option>내 관심 목록</option><option>현재 조회범위만</option></select>
-        <span id="rq-scopeinfo" style="font-weight:bold;font-size:12px"></span>
-        <span class="lbl">유형</span>
-        <select id="rq-type"><option>전체</option><option>출퇴근 변경</option><option>일정 등록/변경</option><option>휴가 신청</option><option>기타</option></select>
-        <span class="lbl">상태</span>
-        <select id="rq-status"><option>전체</option><option selected>대기</option><option>승인</option><option>거절</option><option>취소</option></select>
-        <span class="lbl">검색</span><input type="text" id="rq-kw" size="10"><button id="rq-search" class="primary">검색</button>
+      <div class="rqf">
+        <div class="f"><label>시작일</label><input type="date" id="rq-start"></div>
+        <div class="f"><label>종료일</label><input type="date" id="rq-end"></div>
+        <div class="f"><label>보기</label><select id="rq-view"><option>내 관심 목록</option><option>현재 조회범위만</option></select><span class="cap" id="rq-scopeinfo"></span></div>
+        <div class="f"><label>유형</label><select id="rq-type"><option>전체</option><option>출퇴근 변경</option><option>일정 등록/변경</option><option>휴가 신청</option><option>기타</option></select></div>
+        <div class="f"><label>상태</label><select id="rq-status"><option>전체</option><option selected>대기</option><option>승인</option><option>거절</option><option>취소</option></select></div>
+        <div class="f"><label>이름·사번 검색</label><div class="srch"><input type="text" id="rq-kw" placeholder="이름 또는 사번"><button id="rq-search" class="primary">검색</button></div></div>
       </div>
       <div class="hint" id="rq-hint">※ 요청을 더블클릭하면 왼쪽 근태현황표에서 해당 날짜·인원으로 이동합니다.</div>
       <div class="reqlist" id="rq-list"></div>
@@ -223,7 +229,7 @@ table.cal td.off{color:#64748b;font-size:12px}
 <script>
 "use strict";
 /* ───────── 상수 ───────── */
-var APP_VERSION = "web 1.5";
+var APP_VERSION = "web 1.6";
 var BOSS_RANKS = ["부장","이사","상무","전무","부사장","사장","회장"];
 var EDIT_ROLES = ["MANAGER","DEPT_MANAGER","DEPT_VIEWER"];
 var APPROVE_ROLES = ["MANAGER","DEPT_MANAGER"];
@@ -235,8 +241,8 @@ var SHEET_NOTES = [
   "* 본 근태현황표의 근무시간은 인정(조정)시간 기준이며, 실제 출퇴근 기록보다 우선합니다.",
   "* 위 자료는 WorksAdmin 데이터를 출력한 것이며, 원본은 WorksAdmin에 있습니다."
 ];
-var REQUEST_TYPE_LABELS = {ATTENDANCE_CHANGE:"출퇴근 변경",ATTENDANCE_MODIFY:"근태 수정",MISSED_CHECK:"출퇴근 누락",OVERTIME:"연장근로",LEAVE:"휴가/반차",BUSINESS_TRIP:"출장",SCHEDULE_CHANGE:"일정 변경",SCHEDULE_REGISTER:"일정 등록"};
-var REQUEST_TYPE_BUCKETS = {"출퇴근 변경":"출퇴근 변경","근태 수정":"출퇴근 변경","출퇴근 누락":"출퇴근 변경","일정 등록":"일정 등록/변경","일정 변경":"일정 등록/변경","연장근로":"일정 등록/변경","휴가/반차":"휴가 신청"};
+var REQUEST_TYPE_LABELS = {ATTENDANCE_CHANGE:"출퇴근 변경",ATTENDANCE_MODIFY:"근태 수정",MISSED_CHECK:"출퇴근 누락",OVERTIME:"연장근로",LEAVE:"휴가 신청",BUSINESS_TRIP:"출장",SCHEDULE_CHANGE:"일정 변경",SCHEDULE_REGISTER:"일정 등록"};
+var REQUEST_TYPE_BUCKETS = {"출퇴근 변경":"출퇴근 변경","근태 수정":"출퇴근 변경","출퇴근 누락":"출퇴근 변경","일정 등록":"일정 등록/변경","일정 변경":"일정 등록/변경","연장근로":"일정 등록/변경","휴가 신청":"휴가 신청"};
 var STATUS_LABELS = {NORMAL:"정상",SCHEDULED:"예정",LATE:"지각",EARLY_LEAVE:"조퇴",ABSENT:"결근",WORKING:"근무중",IN_PROGRESS:"근무중",ONGOING:"근무중",DONE:"완료",COMPLETED:"완료",PENDING:"대기"};
 
 var $ = function(id){ return document.getElementById(id); };
@@ -1109,22 +1115,49 @@ async function loadRequests(){
     renderRequests();
   }catch(e){ await tell("요청 목록 조회에 실패했습니다.\n"+(e.message||e)); }
 }
+function reqData(r){ var d=r.request_data; if(typeof d==="string"){ try{ d=JSON.parse(d); }catch(e){ d=null; } } return (d&&typeof d==="object")? d : {}; }
+function dowOf(ymd){ var m=String(ymd||"").match(/^(\d{4})-(\d\d)-(\d\d)/); if(!m) return ""; return "일월화수목금토".charAt(new Date(Date.UTC(+m[1],+m[2]-1,+m[3])).getUTCDay()); }
+function requestContent(r){
+  var d = reqData(r), t = String(r.request_type||r.type||"").toUpperCase();
+  if(d.leave_name) return String(d.leave_name);
+  if(d.check_in_time || d.check_out_time){
+    var ci = d.check_in_time? formatTimestampKST(d.check_in_time):"", co = d.check_out_time? formatTimestampKST(d.check_out_time):"", p=[];
+    if(ci) p.push("출근 "+ci.slice(11,16));
+    if(co) p.push("퇴근 "+co.slice(11,16)+((ci && co.slice(0,10)>ci.slice(0,10))?" (익일)":""));
+    return p.join(" · ");
+  }
+  if(t.indexOf("LEAVE")>=0 && d.leave_code) return String(d.leave_code);
+  return "-";
+}
 function renderRequests(){
   var sf=$("rq-status").value, tf=$("rq-type").value, box=$("rq-list"); box.innerHTML="";
+  var tb = document.createElement("tbody"), n=0;
   S.requests.forEach(function(r){
     var sl = statusLabel(r); if(sf!=="전체" && sl!==sf) return;
     var tl = requestTypeLabel(r); if(tf!=="전체" && typeBucket(tl)!==tf) return;
     var reqAt = formatTimestampKST(r.created_at||r.requested_at);
-    var parts = [(reqAt.length>=16? reqAt.slice(5,16):reqAt)+" 요청", r.department_name||r.department_path||"-"];
-    var why = r.reason||r.content; if(why && why!=="-") parts.push("사유: "+why);
-    if(r.processed_by_name) parts.push("처리자 "+r.processed_by_name);
-    var d = document.createElement("div"); d.className="rq"+(String(S.reqSel)===String(r.id)?" sel":""); d.dataset.id=r.id;
-    d.innerHTML = '<div class="l1"><span class="nm">'+esc(r.employee_name||r.name||"-")+'</span><span class="no">('+esc(r.emp_no||"-")+')</span><span>'+esc(tl)+'</span><span class="tg">대상 '+esc(r.work_date||"-")+'</span><span class="st st-'+sl+'">'+sl+'</span></div><div class="l2">'+esc(parts.join(" · "))+'</div>';
-    d.onclick = function(){ S.reqSel = r.id; renderRequests(); };
-    d.ondblclick = function(){ jumpTo(r); };
-    box.appendChild(d);
+    var why = r.reason||r.content; if(!why || why==="-") why = "";
+    var wd = r.work_date? (r.work_date+(dowOf(r.work_date)?" ("+dowOf(r.work_date)+")":"")) : "-";
+    var tr = document.createElement("tr"); tr.className="rq"+(String(S.reqSel)===String(r.id)?" sel":""); tr.dataset.id=r.id;
+    tr.innerHTML =
+      '<td>'+(reqAt.length>=16? esc(reqAt.slice(5,10))+'<br>'+esc(reqAt.slice(11,16)) : esc(reqAt))+'</td>'+
+      '<td class="nm">'+esc(r.employee_name||r.name||"-")+(r.employee_position?'<span class="sub2">'+esc(r.employee_position)+'</span>':'')+'</td>'+
+      '<td title="'+esc(r.department_path||r.department_name||"")+'"><div class="clamp">'+esc(r.department_name||r.department_path||"-")+'</div></td>'+
+      '<td>'+esc(tl)+'</td>'+
+      '<td class="ct">'+esc(requestContent(r)).replace(/ · /g,'<br>')+'</td>'+
+      '<td>'+esc(wd)+'</td>'+
+      '<td title="'+esc(why)+'"><div class="clamp">'+esc(why||"-")+'</div>'+(sl==="거절"&&r.reject_reason?'<span class="rj" title="'+esc(r.reject_reason)+'">거절: '+esc(r.reject_reason)+'</span>':'')+'</td>'+
+      '<td class="stc"><span class="st-'+sl+'">'+sl+'</span>'+(r.processed_by_name?'<span class="sub2">'+esc(r.processed_by_name)+'</span>':'')+'</td>';
+    tr.onclick = function(){ S.reqSel = r.id; renderRequests(); };
+    tr.ondblclick = function(){ jumpTo(r); };
+    tb.appendChild(tr); n++;
   });
-  if(!box.children.length) box.innerHTML = '<div class="empty">표시할 요청이 없습니다.</div>';
+  if(!n){ box.innerHTML = '<div class="empty">표시할 요청이 없습니다.</div>'; }
+  else {
+    var t = document.createElement("table"); t.className="rqt";
+    t.innerHTML = '<colgroup><col style="width:11%"><col style="width:12%"><col style="width:13%"><col style="width:11%"><col style="width:15%"><col style="width:13%"><col style="width:16%"><col style="width:9%"></colgroup><thead><tr><th>요청일시</th><th>이름</th><th>부서</th><th>유형</th><th>내용</th><th>대상일</th><th>사유</th><th>상태</th></tr></thead>';
+    t.appendChild(tb); box.appendChild(t);
+  }
   updateReqSel();
 }
 function selReq(){ return S.requests.filter(function(r){return String(r.id)===String(S.reqSel);})[0]||null; }
