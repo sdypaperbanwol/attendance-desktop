@@ -117,6 +117,19 @@ td.nm.dragn{cursor:grab}
 td.nm.over{outline:3px solid #2563eb;outline-offset:-3px}
 td.nm.dragging{opacity:.4}
 #modal .m.wide{min-width:640px;max-width:760px}
+#modal .m.xwide{min-width:830px;max-width:900px}
+.calwrap{height:520px;overflow:auto;border:1px solid var(--line);border-radius:4px}
+table.cal{border-collapse:collapse;table-layout:fixed;width:802px}
+table.cal th{position:sticky;top:0;background:#f1f5f9;height:32px;font-size:12px;color:var(--sub);border-bottom:1px solid #cbd5e1;border-left:1px solid #e2e8f0;z-index:1}
+table.cal td{height:30px;text-align:center;border-bottom:1px solid #e2e8f0;border-left:1px solid #e2e8f0;padding:0}
+table.cal tr:nth-child(even) td{background:#f8fafc}
+table.cal tr.today td{background:#eff6ff}
+table.cal tr.today td.dt{color:#1d4ed8;font-weight:bold}
+table.cal td.sat{color:#2563eb}table.cal td.sun{color:#dc2626}
+table.cal td.hol{text-align:left;padding-left:10px;color:#dc2626;font-weight:bold}
+table.cal td.sh span{display:inline-block;width:66px;line-height:20px;border-radius:2px;font-size:12px;font-weight:bold}
+table.cal td.off{color:#64748b;font-size:12px}
+.s-조{background:#fef9c3;color:#854d0e}.s-야{background:#e0f2fe;color:#0369a1}.s-석{background:#ffe4e6;color:#b91c1c}
 .malist{height:320px;overflow:auto;border:1px solid var(--line);border-radius:4px;margin:6px 0}
 .mar{display:flex;gap:10px;align-items:center;padding:4px 8px;border-bottom:1px solid #eef0f4;cursor:pointer}
 .mar:hover{background:#f8fafc}
@@ -146,6 +159,7 @@ td.nm.dragging{opacity:.4}
     <span class="chip blue" id="scopeChip"></span>
     <span class="chip" id="badge" title="누르면 미승인 요청만 보여요">미승인 요청 조회 중...</span>
     <span class="sp"></span>
+    <button id="calBtn">교대 캘린더</button>
     <button id="logoutBtn">로그아웃</button>
   </header>
   <div class="panes">
@@ -208,7 +222,7 @@ td.nm.dragging{opacity:.4}
 <script>
 "use strict";
 /* ───────── 상수 ───────── */
-var APP_VERSION = "web 1.1";
+var APP_VERSION = "web 1.3";
 var BOSS_RANKS = ["부장","이사","상무","전무","부사장","사장","회장"];
 var EDIT_ROLES = ["MANAGER","DEPT_MANAGER","DEPT_VIEWER"];
 var APPROVE_ROLES = ["MANAGER","DEPT_MANAGER"];
@@ -241,6 +255,7 @@ function modal(opts){ /* {text, body(el), buttons:[{label,value,primary}], onOpe
     modalQueue = modalQueue.then(function(){ return new Promise(function(done){
       $("m-text").textContent = opts.text||"";
       document.querySelector("#modal .m").classList.toggle("wide", !!opts.wide);
+      document.querySelector("#modal .m").classList.toggle("xwide", !!opts.xwide);
       var body = $("m-body"); body.innerHTML = "";
       if(opts.body) body.appendChild(opts.body);
       var btns = $("m-btns"); btns.innerHTML = "";
@@ -897,6 +912,68 @@ function seatDrop(src, tgt, ctrl){
   seatRebuild(); drawSheet();
 }
 
+/* ───────── 교대 캘린더 (A~D조 20일 주기 + 공휴일/기념일) ───────── */
+var SHIFT_CYCLE = ["조","조","조","조","조","주휴","유급휴무","야","야","야","야","야","주휴","석","석","석","석","석","주휴","유급휴무"];
+var SHIFT_REF = Date.UTC(2026,0,19);
+var SHIFT_OFFSET = {A:0,B:15,C:10,D:5};
+var WEEKDAYS = ["일","월","화","수","목","금","토"];
+function shiftLabel(y, m, d, team){ /* m: 1~12 */
+  var diff = Math.round((Date.UTC(y,m-1,d)-SHIFT_REF)/86400000);
+  return SHIFT_CYCLE[(((diff+SHIFT_OFFSET[team])%20)+20)%20];
+}
+var holCache = {};
+async function getHolidays(year){
+  if(holCache[year]) return holCache[year];
+  var map = {};
+  try{
+    var j = await api("GET","/api/settings/holidays",{year:year});
+    var rows = j.data; if(rows===undefined||rows===null) rows = Array.isArray(j)? j : [];
+    rows.forEach(function(h){
+      var d = h.holiday_date||h.date||h.solar_date, name = h.name||h.holiday_name||"공휴일";
+      if(d) map[String(d).slice(0,10)] = name;
+    });
+    holCache[year] = map;
+  }catch(e){}
+  return map;
+}
+function calHtml(year, hol){
+  var today = ymd(new Date()), h = ['<table class="cal"><colgroup><col style="width:150px"><col style="width:56px"><col style="width:78px"><col style="width:78px"><col style="width:78px"><col style="width:78px"><col style="width:284px"></colgroup><thead><tr><th>날짜</th><th>요일</th><th>A조</th><th>B조</th><th>C조</th><th>D조</th><th>공휴일/기념일</th></tr></thead><tbody>'];
+  var dt = new Date(year,0,1);
+  while(dt.getFullYear()===year){
+    var y = dt.getFullYear(), m = dt.getMonth()+1, d = dt.getDate(), ds = ymd(dt), wd = dt.getDay(), isT = ds===today;
+    var row = '<tr'+(isT?' class="today" id="cal-today"':'')+'><td class="dt">'+(isT?"● ":"")+ds+'</td><td class="'+(wd===0?"sun":(wd===6?"sat":""))+'">'+WEEKDAYS[wd]+'</td>';
+    ["A","B","C","D"].forEach(function(t){
+      var l = shiftLabel(y,m,d,t);
+      row += (l==="조"||l==="야"||l==="석")? '<td class="sh"><span class="s-'+l+'">'+l+'</span></td>' : '<td class="off">'+l+'</td>';
+    });
+    row += '<td class="hol">'+esc(hol[ds]||"")+'</td></tr>';
+    h.push(row);
+    dt.setDate(dt.getDate()+1);
+  }
+  return h.join("")+'</tbody></table>';
+}
+async function openShiftCal(){
+  var year = new Date().getFullYear();
+  var wrap = document.createElement("div");
+  wrap.innerHTML = '<div class="row" style="margin-top:0"><button class="cal-prev">◀</button><b class="cal-year" style="width:70px;text-align:center;font-size:15px"></b><button class="cal-next">▶</button><button class="cal-today" style="margin-left:10px">오늘로 이동</button><span style="flex:1"></span>'+
+    '<span class="s-조" style="padding:1px 8px;font-weight:bold;border-radius:2px">조</span><span class="s-야" style="padding:1px 8px;font-weight:bold;border-radius:2px">야</span><span class="s-석" style="padding:1px 8px;font-weight:bold;border-radius:2px">석</span></div>'+
+    '<div class="calwrap"></div>';
+  var box = wrap.querySelector(".calwrap");
+  async function render(scroll){
+    wrap.querySelector(".cal-year").textContent = year+"년";
+    box.innerHTML = '<div class="empty">불러오는 중...</div>';
+    var hol = await getHolidays(year);
+    box.innerHTML = calHtml(year, hol);
+    var t = box.querySelector("#cal-today");
+    if(t && scroll!==false) box.scrollTop = Math.max(0, t.offsetTop - box.clientHeight/3);
+    else box.scrollTop = 0;
+  }
+  wrap.querySelector(".cal-prev").onclick = function(){ year--; render(false); };
+  wrap.querySelector(".cal-next").onclick = function(){ year++; render(false); };
+  wrap.querySelector(".cal-today").onclick = function(){ var cy = new Date().getFullYear(); if(year!==cy){ year = cy; } render(true); };
+  await modal({text:"교대 캘린더",body:wrap,xwide:true,buttons:[{label:"닫기",value:true,primary:true}],cancelValue:true,onOpen:function(){ render(true); }});
+}
+
 /* ───────── 요청관리 ───────── */
 function statusLabel(r){
   var s = String(r.status||r.state||"").toUpperCase();
@@ -1315,6 +1392,7 @@ $("rp-fav").onclick = async function(){
   buildScopeSelect(cur);
   if($("rq-view").value==="내 관심 목록") loadRequests();
 };
+$("calBtn").onclick = openShiftCal;
 $("rp-save").onclick = savePending;
 $("rp-seat").onclick = seatToggle;
 $("rp-confirm").onclick = deptConfirm;
