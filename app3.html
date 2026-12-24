@@ -485,6 +485,7 @@ function span2(er){
 }
 
 /* ───────── 비교 (규칙 계산 없이 단순 비교 + 야간 대략 확인) ───────── */
+function isHoliday(er){ var h=String(er.fgHoliday||"").trim().toUpperCase(); return h!=="" && h!=="NORM" && h!=="N"; }
 function evalRow(w, er){
   var f = [];  /* {lv:"bad"|"warn", col:"ci|co|ot|ng|calc|row", msg} */
   var wt = waTimes(w), et = erTimes(er);
@@ -498,24 +499,30 @@ function evalRow(w, er){
   }
   if(!waHas && erHas) f.push({lv:"warn", col:"row", msg:"WorksAdmin에는 시각이 없는데 ERP에는 있음"});
   if(waHas){
-    cmpTime(f, "ci", "출근", wt.s, et.s);
-    cmpTime(f, "co", "퇴근", wt.e, et.e);
+    /* ERP 수정출근/수정퇴근이 입력된 쪽만 시각을 비교한다. 비어 있으면 ERP가 비콘을 자체 규칙으로 보정해 계산하므로 시각 비교는 하지 않는다. */
+    var md = {s:t4(er.tmMdStart), e:t4(er.tmMdClose)};
+    if(md.s) cmpTime(f, "ci", "출근", wt.s, md.s);
+    if(md.e) cmpTime(f, "co", "퇴근", wt.e, md.e);
+    if(wt.e && !et.e) f.push({lv:"bad", col:"co", msg:"ERP에 퇴근 시각이 없음 (WorksAdmin "+colon(wt.e)+")"});
+    if(wt.s && !et.s) f.push({lv:"bad", col:"ci", msg:"ERP에 출근 시각이 없음 (WorksAdmin "+colon(wt.s)+")"});
   }
+  /* 연장: 평일은 ERP 연장, 휴일·주휴는 WorksAdmin이 총 근무시간을 연장으로 적으므로 ERP 연장+휴일+휴일연장과 비교 */
+  var hol = isHoliday(er);
   var waOt = (w.overtime_minutes_raw===null||w.overtime_minutes_raw===undefined)? 0 : Number(w.overtime_minutes_raw)||0;
-  var erOt = erpMin(er, 2);
+  var erOt = erpMin(er, 2) + (hol? erpMin(er,4)+erpMin(er,5) : 0);
   if(waHas || erOt>0){
     if(waOt!==erOt){
-      var sp = span2(er);
-      if(sp>0) f.push({lv:"warn", col:"ot", msg:"연장 WorksAdmin "+hm(waOt)+"h / ERP "+hm(erOt)+"h — ERP 출근2~퇴근2("+hm(sp)+"h)가 있어 직접 확인"});
-      else f.push({lv:"bad", col:"ot", msg:"연장 WorksAdmin "+hm(waOt)+"h / ERP "+hm(erOt)+"h"});
+      var sp = span2(er), lab = hol? "연장+휴일+휴일연장" : "연장";
+      if(sp>0) f.push({lv:"warn", col:"ot", msg:"연장 WorksAdmin "+hm(waOt)+"h / ERP "+lab+" "+hm(erOt)+"h — ERP 출근2~퇴근2("+hm(sp)+"h)가 있어 직접 확인"});
+      else f.push({lv:"bad", col:"ot", msg:"연장 WorksAdmin "+hm(waOt)+"h / ERP "+lab+" "+hm(erOt)+"h"});
     }
   }
   var tot = 0; for(var i=0;i<=5;i++) tot += erpMin(er, i);
   if(erHas && et.e && tot===0) f.push({lv:"bad", col:"calc", msg:"ERP 근무시간이 계산되지 않음 (근무시간계산 필요)"});
-  if(erHas && !et.e && !wt.e) f.push({lv:"bad", col:"co", msg:"퇴근 시각이 양쪽 모두 비어 있음"});
-  if(erHas && et.s && et.e){
+  /* 야간: WorksAdmin 기준 시각으로 야간 구간 근무 여부를 보고 ERP 야간과 비교 */
+  if(waHas && wt.s && wt.e){
     var office = String(er.tpWork||"").toUpperCase()===ERP_FIELD_TPWORK;
-    var ov = nightOverlap(tmin(et.s), tmin(et.e), office), ng = erpMin(er, 3);
+    var ov = nightOverlap(tmin(wt.s), tmin(wt.e), office), ng = erpMin(er, 3);
     if(ov>=40 && ng===0) f.push({lv:"warn", col:"ng", msg:"야간("+(office?"22~06":"23~07")+"시) 구간을 "+hm(ov)+"h 근무했는데 ERP 야간이 0"});
     else if(ov===0 && ng>0) f.push({lv:"warn", col:"ng", msg:"야간 구간 근무가 없는데 ERP 야간이 "+hm(ng)+"h"});
   }
