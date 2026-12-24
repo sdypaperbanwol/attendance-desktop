@@ -786,7 +786,7 @@ function enterMain(){
   $("favChip").textContent = "★ 즐겨찾기 "+n+"곳";
   var t = new Date(), last = new Date(t.getFullYear(),t.getMonth()+1,0);
   $("w-date").value = ymd(t);
-  $("lv-start").value = ymd(t); $("lv-end").value = ymd(last);
+  LV.touched = false; setLvDefault();
   W.cards = []; $("wall").innerHTML = '<div class="empty" style="grid-column:1/-1">조회 버튼을 누르면 즐겨찾기한 파트의 근태현황표를 불러옵니다.</div>';
   showTab("wall");
   if(n) loadWall();
@@ -801,6 +801,7 @@ function showTab(which){
   $("v-wall").style.display = lv? "none":"flex"; $("v-lv").style.display = lv? "flex":"none";
   $("tab-wall").classList.toggle("on", !lv); $("tab-lv").classList.toggle("on", lv);
   if(!lv) rescale();
+  else if(!LV.touched) setLvDefault();
 }
 
 function rescale(){
@@ -822,6 +823,7 @@ async function loadWall(){
     $("wall").innerHTML = '<div class="empty" style="grid-column:1/-1">★ 즐겨찾기한 조회범위가 없습니다.<br>기존 근태관리에서 조회범위를 ★ 표시하고, 설정 파일(banwol_attendance_config.json)을 이 프로그램 폴더에 복사하십시오.</div>';
     return;
   }
+  if(!LV.touched) setLvDefault();
   W.busy = true; $("w-load").disabled = true; W.date = date; W.cards = [];
   $("w-info").textContent = "조회 중… (0/"+opts.length+")";
   $("wall").innerHTML = opts.map(function(o,i){
@@ -906,7 +908,12 @@ async function pdfOne(i, btn){
 }
 
 /* ═════════ 휴가 목록 ═════════ */
-var LV = {rows:[], start:"", end:""};
+var LV = {rows:[], start:"", end:"", touched:false};
+function setLvDefault(){
+  var v = $("w-date").value || ymd(new Date()), p = v.split("-");
+  var y = +p[0], m = +p[1];
+  $("lv-start").value = y+"-"+pad2(m)+"-01"; $("lv-end").value = ymd(new Date(y, m, 0));
+}
 function addDays(s, n){ var p=s.split("-"); var d=new Date(Date.UTC(+p[0],+p[1]-1,+p[2])+n*86400000); return d.getUTCFullYear()+"-"+pad2(d.getUTCMonth()+1)+"-"+pad2(d.getUTCDate()); }
 function isLeave(r){
   var t = String(r.request_type||r.type||"").toUpperCase();
@@ -953,13 +960,18 @@ async function loadLeaves(){
   $("lv-load").disabled = false; $("lv-pdf").disabled = !rows.length;
   if(errors.length) await tell("일부 범위의 조회에 실패했습니다 (나머지만 표시합니다).\n"+errors.slice(0,3).join("\n"));
 }
+function whoWhen(name, at){
+  var t = at? formatTimestampKST(at) : "";
+  if(!name && !t) return "-";
+  return '<div style="font-weight:bold">'+esc(name||"-")+'</div><div style="color:#4b5563;font-size:.92em">'+esc(t.slice(0,16))+'</div>';
+}
 function leaveTable(rows, forPdf){
   if(!rows.length) return '<div class="empty">해당 기간에 승인된 휴가가 없습니다.</div>';
-  var h = '<table class="lvtable"><thead><tr><th style="width:110px">날짜</th><th style="width:90px">이름</th><th style="width:80px">직위</th><th>부서</th><th style="width:110px">휴가 종류</th><th style="width:30%">사유</th></tr></thead><tbody>';
+  var h = '<table class="lvtable"><thead><tr><th style="width:84px">날짜</th><th style="width:66px">이름</th><th style="width:80px">직위</th><th>부서</th><th style="width:70px">휴가 종류</th><th style="width:20%">사유</th><th style="width:118px">신청</th><th style="width:118px">승인</th></tr></thead><tbody>';
   var prev = "";
   rows.forEach(function(r){
     var wd = String(r.work_date).slice(0,10);
-    h += '<tr'+(prev && prev!==wd?' class="dsep"':'')+'><td>'+esc(wd.slice(5)+" ("+dowOf(wd)+")")+'</td><td>'+esc(r.employee_name||r.name||"-")+'</td><td>'+esc(r.employee_position||"")+'</td><td class="l">'+esc(r.department_name||r.department_path||r._grp||"-")+'</td><td>'+esc(requestContent(r))+'</td><td class="l">'+esc((r.reason||r.content||"")==="-"?"":(r.reason||r.content||""))+'</td></tr>';
+    h += '<tr'+(prev && prev!==wd?' class="dsep"':'')+'><td>'+esc(wd.slice(5)+" ("+dowOf(wd)+")")+'</td><td>'+esc(r.employee_name||r.name||"-")+'</td><td>'+esc(r.employee_position||"")+'</td><td class="l">'+esc(r.department_name||r.department_path||r._grp||"-")+'</td><td>'+esc(requestContent(r))+'</td><td class="l">'+esc((r.reason||r.content||"")==="-"?"":(r.reason||r.content||""))+'</td><td>'+whoWhen(r.requested_by_name||r.created_by_name||r.employee_name||r.name, r.created_at||r.requested_at)+'</td><td>'+whoWhen(r.processed_by_name||r.approved_by_name, r.processed_at||r.approved_at||r.reviewed_at)+'</td></tr>';
     prev = wd;
   });
   return h+'</tbody></table>';
@@ -972,7 +984,7 @@ async function pdfLeaves(){
   var css = document.querySelector("style").textContent;
   var title = "휴가 현황 ("+LV.start+" ~ "+LV.end+")";
   var html = '<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><title>'+esc(title)+'</title><style>'+css+
-    '@page{size:A4 portrait;margin:10mm}html,body{height:auto;overflow:visible;background:#fff}body{padding:0}h2{margin:0 0 4px;font-size:18px}.meta{color:#4b5563;font-size:11px;margin-bottom:8px}'+
+    '@page{size:A4 landscape;margin:10mm}html,body{height:auto;overflow:visible;background:#fff}body{padding:0}h2{margin:0 0 4px;font-size:18px}.meta{color:#4b5563;font-size:11px;margin-bottom:8px}'+
     '.lvtable{font-size:11px}.lvtable tr{page-break-inside:avoid}.lvtable thead{display:table-header-group}</style></head><body>'+
     '<h2>'+esc(title)+'</h2><div class="meta">승인된 휴가 '+LV.rows.length+'건 · '+esc(stampNow())+'</div>'+leaveTable(LV.rows)+'</body></html>';
   var btn = $("lv-pdf"), old = btn.textContent; btn.disabled = true; btn.textContent = "변환 중…";
@@ -998,6 +1010,7 @@ $("w-today").onclick = function(){ $("w-date").value = ymd(new Date()); loadWall
 $("w-load").onclick = loadWall;
 $("w-date").addEventListener("keydown", function(e){ if(e.key==="Enter") loadWall(); });
 $("lv-load").onclick = loadLeaves;
+$("lv-start").onchange = $("lv-end").onchange = function(){ LV.touched = true; };
 $("lv-pdf").onclick = pdfLeaves;
 
 (async function init(){
