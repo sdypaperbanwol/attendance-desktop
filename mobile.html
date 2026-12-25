@@ -215,7 +215,7 @@ td.nm.dragging{opacity:1;outline:3px solid #f97316;outline-offset:-3px;backgroun
 .ov[hidden]{display:none!important}
 .ovb{background:#fff;border-radius:10px;padding:20px;width:min(340px,92vw);max-height:90vh;overflow:auto}
 .ovb h2{margin:0 0 8px;font-size:17px}
-.ovb p{color:var(--sub);margin:0 0 12px;line-height:1.5}
+.ovb p{white-space:pre-line;color:var(--sub);margin:0 0 12px;line-height:1.5}
 .ovb input[type=password]{width:100%;padding:8px;margin-bottom:6px}
 .ovb button{width:100%;margin-top:6px}
 .ovb .err{color:var(--red);min-height:18px}
@@ -1869,15 +1869,25 @@ $("z-fit").onclick = function(){ Z.manual=false; autoFit(zoomTarget()); };
 
 /* 원격 중지 스위치 (읽지 못하면 열리지 않음) */
 function blockGuard(t, m){ $("guard-t").textContent=t; $("guard-m").textContent=m; $("guard").hidden=false; }
-async function guardCheck(){
-  var st = null;
-  for(var i=0;i<2 && !st;i++){
-    try{
-      var r = await fetch(SWITCH_URL+"?t="+Date.now(), {cache:"no-store"});
-      st = await r.json();
-    }catch(e){ st = null; if(i===0) await new Promise(function(f){ setTimeout(f,1500); }); }
+async function getJson(url){
+  var P = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.CapacitorHttp;
+  url += (url.indexOf("?")<0?"?":"&")+"t="+Date.now();
+  if(P){
+    var res = await P.request({url:url, method:"GET", headers:{"Cache-Control":"no-cache"}, connectTimeout:8000, readTimeout:8000});
+    if(res.status!==200) throw new Error("HTTP "+res.status);
+    return typeof res.data==="string" ? JSON.parse(res.data) : res.data;
   }
-  if(!st || typeof st!=="object"){ blockGuard("연결을 확인할 수 없습니다", "사용 가능 여부를 확인하지 못했습니다. 인터넷 연결을 확인한 뒤 다시 시도해 주십시오."); return false; }
+  var r = await fetch(url, {cache:"no-store"});
+  if(!r.ok) throw new Error("HTTP "+r.status);
+  return JSON.parse(await r.text());
+}
+async function guardCheck(){
+  var st = null, why = "";
+  for(var i=0;i<2 && !st;i++){
+    try{ st = await getJson(SWITCH_URL); }
+    catch(e){ st = null; why = String((e&&e.message)||e); if(i===0) await new Promise(function(f){ setTimeout(f,1500); }); }
+  }
+  if(!st || typeof st!=="object"){ blockGuard("연결을 확인할 수 없습니다", "사용 가능 여부를 확인하지 못했습니다. 인터넷 연결을 확인한 뒤 다시 시도해 주십시오.\n("+why+")"); return false; }
   if(st.enabled===false){ blockGuard("사용이 중지되었습니다", st.message||"관리자에게 문의해 주십시오."); return false; }
   if(Number(st.minVersion)>APP_NUM){ blockGuard("새 버전이 필요합니다", st.message||"새 버전을 설치한 뒤 사용해 주십시오."); return false; }
   $("guard").hidden = true; return true;
