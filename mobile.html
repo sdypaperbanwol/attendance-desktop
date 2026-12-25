@@ -175,6 +175,32 @@ table.calm td span.off{background:#e5e7eb;color:#4b5563;font-size:13px}
 .mar .c1{width:80px;font-weight:bold}.mar .c2{width:80px;color:var(--sub)}.mar .c3{width:60px;color:var(--sub)}.mar .c4{flex:1;color:var(--sub)}.mar .c5{width:56px;color:var(--green);font-size:12px}
 #toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:#1f2937;color:#fff;padding:8px 16px;border-radius:6px;z-index:60;opacity:0;transition:opacity .2s;pointer-events:none;box-shadow:0 6px 20px rgba(15,23,42,.22)}
 #toast.on{opacity:.95}
+.lvwrap{flex:1;min-height:0;overflow:auto;background:#fff;border:1px solid var(--line);border-radius:4px}
+table.lvt{width:100%;border-collapse:collapse;table-layout:fixed}
+table.lvt th{background:#f1f5f9;border:1px solid #e2e8f0;padding:4px;font-size:12px;color:var(--sub)}
+table.lvt td{border:1px solid #e2e8f0;vertical-align:top;height:88px;padding:3px 4px;cursor:pointer;font-size:12px}
+table.lvt td.other{background:#f8fafc;cursor:default}
+table.lvt td.sel{outline:2px solid #2563eb;outline-offset:-2px}
+table.lvt td .dn{font-size:11px;color:var(--sub)}
+table.lvt td.sun .dn{color:#dc2626}
+table.lvt td.sat .dn{color:#1d4ed8}
+table.lvt td.today .dn{font-weight:bold;color:#fff;background:#2563eb;border-radius:8px;padding:0 5px}
+.lvn{display:block;margin-top:2px;padding:0 4px;border-radius:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:11px;line-height:1.5}
+.lvn.w,.lvlg i.lvw{background:#fef3c7;color:#92400e}
+.lvn.o,.lvlg i.lvo{background:#dcfce7;color:#166534}
+.lvc{display:none;margin-top:2px;padding:0 6px;border-radius:8px;font-size:11px;font-weight:bold;text-align:center}
+.lvc.w{background:#fef3c7;color:#92400e}
+.lvc.o{background:#dcfce7;color:#166534}
+.lvlg{font-size:12px;color:var(--sub);display:inline-flex;align-items:center;gap:4px}
+.lvlg i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-left:6px}
+.lvday{margin-top:6px;background:#fff;border:1px solid var(--line);border-radius:4px;padding:8px 10px;max-height:34%;overflow:auto}
+.lvday h4{margin:0 0 6px;font-size:13px}
+.lvday .it{display:flex;justify-content:space-between;gap:8px;padding:6px 4px;border-top:1px solid #eef2f7;cursor:pointer}
+.lvday .it:first-of-type{border-top:0}
+.lvday .it .nm{font-weight:bold}
+.lvday .it .sb{color:var(--sub);font-size:12px}
+.lvday .st-w{color:#92400e;font-weight:bold}.lvday .st-o{color:#166534;font-weight:bold}
+@media (max-width:700px){ table.lvt td{height:56px} .lvn{display:none} .lvc{display:block} }
 
 /* ═════ 모바일 ═════ */
 html,body{font-size:14px;overscroll-behavior:none}
@@ -189,7 +215,7 @@ header.top .who,header.top .ver,header.top #scopeChip{display:none}
 .pane{height:100%}
 #left,#right{flex:none}
 body[data-tab=sheet] #right{display:none}
-body[data-tab=req] #left,body[data-tab=cal] #left{display:none}
+body[data-tab=req] #left,body[data-tab=cal] #left,body[data-tab=leave] #left{display:none}
 .pane>.tabs{display:none}
 .view{display:flex;flex-direction:column;min-height:0;flex:1}
 .sheetwrap{padding:6px}
@@ -202,7 +228,7 @@ body[data-tab=req] #left,body[data-tab=cal] #left{display:none}
 .info{flex-wrap:wrap}
 .info #rp-seatmsg{white-space:normal;max-width:100%}
 #bnav{display:flex;background:#fff;border-top:1px solid var(--line)}
-#bnav button{flex:1;min-height:48px;border:0;border-radius:0;background:#fff;font-size:14px;color:var(--sub)}
+#bnav button{flex:1;min-height:48px;border:0;border-radius:0;background:#fff;font-size:13px;padding:0 2px;color:var(--sub)}
 #bnav button.on{color:var(--blue);font-weight:bold;box-shadow:inset 0 3px 0 var(--blue)}
 .zoom{display:inline-flex;gap:4px}
 .zoom button{padding:6px 10px}
@@ -303,7 +329,7 @@ header.top{padding:6px 10px}
       </div>
     </section>
     <section class="pane" id="right">
-      <div class="tabs"><button id="tab-req" class="on">요청관리</button><button id="tab-cal">교대 캘린더</button></div>
+      <div class="tabs"><button id="tab-req" class="on">요청관리</button><button id="tab-leave">휴가 달력</button><button id="tab-cal">교대 캘린더</button></div>
       <div class="view" id="v-req">
       <div class="rqf">
         <div class="f"><label>시작일</label><input type="date" id="rq-start"></div>
@@ -318,6 +344,18 @@ header.top{padding:6px 10px}
       <div class="actbar"><span class="selinfo" id="rq-sel">선택된 요청 없음</span>
         <button id="rq-jump" disabled>근태표에서 보기</button><button id="rq-reject" class="danger" disabled>거절</button><button id="rq-approve" class="primary" disabled>승인</button></div>
       </div>
+    <div class="view" id="v-leave" hidden>
+      <div class="tool">
+        <button id="lv-prev">◀</button><b id="lv-title" style="min-width:110px;text-align:center;font-size:15px"></b><button id="lv-next">▶</button>
+        <button id="lv-today">오늘</button>
+        <span class="grow"></span>
+        <span class="lvlg"><i class="lvw"></i>대기 <i class="lvo"></i>승인</span>
+        <button id="lv-reload">새로고침</button>
+      </div>
+      <div class="hint" id="lv-hint"></div>
+      <div class="lvwrap" id="lv-box"><div class="empty">휴가 달력 탭을 열면 불러옵니다.</div></div>
+      <div class="lvday" id="lv-day"></div>
+    </div>
     <div class="view" id="v-cal" hidden>
       <div class="tool">
         <span class="seg"><button id="cal-m-btn" class="on">월간(가로)</button><button id="cal-y-btn">연간(세로)</button></span>
@@ -333,6 +371,7 @@ header.top{padding:6px 10px}
 <nav id="bnav">
   <button data-t="sheet" class="on">근태현황표</button>
   <button data-t="req">요청관리</button>
+  <button data-t="leave">휴가 달력</button>
   <button data-t="cal">교대 캘린더</button>
 </nav>
 </div>
@@ -609,7 +648,7 @@ function enterMain(){
   $("rp-confirm").disabled = !canConfirm();
   buildScopeSelect(S.scope.default_label || (S.scope.options[0]&&S.scope.options[0].label) || "");
   $("rp-date").value = ymd(new Date()); $("mt-date").value = ymd(new Date());
-  M.loaded = false; M.pending = {}; M.editing = false; M.sel = null; M.rows = {}; M.byKey = {}; updateMPendingUi(); S.mode = "sheet"; buildScopeSelect($("rp-scope").dataset.value); showTab("work"); showRight("req"); mNav("sheet");
+  LV.key = null; LV.rows = []; M.loaded = false; M.pending = {}; M.editing = false; M.sel = null; M.rows = {}; M.byKey = {}; updateMPendingUi(); S.mode = "sheet"; buildScopeSelect($("rp-scope").dataset.value); showTab("work"); showRight("req"); mNav("sheet");
   var t = new Date(), first = new Date(t.getFullYear(),t.getMonth(),1), last = new Date(t.getFullYear(),t.getMonth()+1,0);
   $("rq-start").value = ymd(first); $("rq-end").value = ymd(last);
   loadReport();
@@ -1705,10 +1744,11 @@ function showTab(which){
   }
 }
 function showRight(which){
-  var c = which==="cal"; mNav(c?"cal":"req");
-  $("v-req").hidden = c; $("v-cal").hidden = !c;
-  $("tab-req").classList.toggle("on", !c); $("tab-cal").classList.toggle("on", c);
+  var c = which==="cal", l = which==="leave"; mNav(c?"cal":l?"leave":"req");
+  $("v-req").hidden = c||l; $("v-leave").hidden = !l; $("v-cal").hidden = !c;
+  $("tab-req").classList.toggle("on", !c&&!l); $("tab-leave").classList.toggle("on", l); $("tab-cal").classList.toggle("on", c);
   if(c){ calRender(true); }
+  if(l){ lvEnter(); }
 }
 async function leaveMaster(label){
   var sel = $("mt-scope");
@@ -1719,6 +1759,113 @@ async function leaveMaster(label){
   $("rp-scope").value = label;
   await $("rp-scope").onchange.call($("rp-scope"));
 }
+
+
+/* ───────── 휴가 달력 (대기·승인만, 읽기 전용) ───────── */
+var LV = {year:new Date().getFullYear(), month:new Date().getMonth()+1, rows:[], key:null, sel:null, tok:0};
+function lvScopeKey(){ var o = curScope(); return String(o.department_id)+"|"+String(o.include_descendants!==false); }
+async function lvLoad(){
+  var o = curScope(), key = lvScopeKey()+"|"+LV.year+"-"+LV.month, tok = ++LV.tok;
+  var first = new Date(LV.year, LV.month-1, 1);
+  var st = ymd(new Date(first.getFullYear(), first.getMonth(), first.getDate()-90));
+  var tm = new Date(); var en = ymd(new Date(tm.getFullYear(), tm.getMonth(), tm.getDate()+1));
+  var prefix = LV.year+"-"+pad2(LV.month);
+  $("lv-box").innerHTML = '<div class="empty">휴가 요청을 불러오는 중...</div>'; $("lv-day").innerHTML = "";
+  try{
+    var seen = {}, rows = [];
+    var sts = ["PENDING","APPROVED"];
+    for(var si=0; si<sts.length; si++){
+      var page = 1;
+      while(page<=20){
+        var j = await api("GET","/api/requests",{page:page,size:100,status:sts[si],request_type:"LEAVE_REQUEST",department_id:o.department_id,include_descendants:String(o.include_descendants!==false),start_date:st,end_date:en});
+        var data = j.data; if(data==null) data = Array.isArray(j)? j : [];
+        data.forEach(function(r){
+          var wd = String(r.work_date||"");
+          if(wd.indexOf(prefix)!==0 || seen[r.id]) return;
+          var sl = statusLabel(r); if(sl!=="대기" && sl!=="승인") return;
+          seen[r.id] = 1; rows.push(r);
+        });
+        if(!data.length || (j.total!=null && page*100>=j.total) || data.length<100) break;
+        page++;
+      }
+    }
+    if(tok!==LV.tok) return;
+    LV.rows = rows; LV.key = key;
+    $("lv-hint").textContent = (o.label||"")+" · 대기·승인 "+rows.length+"건 · 날짜를 누르면 목록이 나옵니다.";
+    $("lv-hint").classList.remove("warn");
+    var td = new Date(); LV.sel = (td.getFullYear()===LV.year && td.getMonth()+1===LV.month) ? ymd(td) : null;
+    lvRender();
+  }catch(e){
+    if(tok!==LV.tok) return;
+    LV.key = null; $("lv-box").innerHTML = '<div class="empty">조회에 실패했습니다. '+esc(e.message||String(e))+'</div>';
+    $("lv-hint").textContent = ""; 
+  }
+}
+function lvEnter(){
+  var key = lvScopeKey()+"|"+LV.year+"-"+LV.month;
+  if(LV.key===key){ lvRender(); } else lvLoad();
+}
+function lvByDate(){
+  var m = {};
+  LV.rows.forEach(function(r){ (m[r.work_date] = m[r.work_date] || []).push(r); });
+  Object.keys(m).forEach(function(k){ m[k].sort(function(a,b){ var x = statusLabel(a)==="대기"?0:1, y = statusLabel(b)==="대기"?0:1; return x!==y? x-y : String(a.employee_name||"").localeCompare(String(b.employee_name||"")); }); });
+  return m;
+}
+function lvRender(){
+  $("lv-title").textContent = LV.year+"년 "+LV.month+"월";
+  var by = lvByDate(), first = new Date(LV.year, LV.month-1, 1), dim = new Date(LV.year, LV.month, 0).getDate();
+  var lead = first.getDay(), todayS = ymd(new Date());
+  var h = '<table class="lvt"><tr>'+WEEKDAYS.map(function(w){ return "<th>"+w+"</th>"; }).join("")+'</tr><tr>';
+  var cellN = 0;
+  for(var i=0;i<lead;i++){ h += '<td class="other"></td>'; cellN++; }
+  for(var d=1; d<=dim; d++){
+    var ds = LV.year+"-"+pad2(LV.month)+"-"+pad2(d), list = by[ds] || [], dow = (lead+d-1)%7;
+    var w = list.filter(function(r){ return statusLabel(r)==="대기"; }).length, o = list.length-w;
+    var cls = (dow===0?"sun ":"")+(dow===6?"sat ":"")+(ds===todayS?"today ":"")+(LV.sel===ds?"sel":"");
+    h += '<td class="'+cls+'" data-d="'+ds+'"><span class="dn">'+d+'</span>';
+    list.slice(0,3).forEach(function(r){ h += '<span class="lvn '+(statusLabel(r)==="대기"?"w":"o")+'" data-id="'+esc(r.id)+'">'+esc(r.employee_name||"-")+'</span>'; });
+    if(list.length>3) h += '<span class="lvn" style="color:var(--sub)">외 '+(list.length-3)+'명</span>';
+    if(w) h += '<span class="lvc w">대기 '+w+'</span>';
+    if(o) h += '<span class="lvc o">승인 '+o+'</span>';
+    h += '</td>';
+    cellN++;
+    if(cellN%7===0 && d<dim) h += '</tr><tr>';
+  }
+  while(cellN%7!==0){ h += '<td class="other"></td>'; cellN++; }
+  h += '</tr></table>';
+  $("lv-box").innerHTML = h;
+  lvDay();
+}
+function lvDay(){
+  var box = $("lv-day"); if(!LV.sel){ box.innerHTML = ""; return; }
+  var list = lvByDate()[LV.sel] || [];
+  var dw = dowOf(LV.sel);
+  var h = '<h4>'+esc(LV.sel)+(dw?" ("+esc(dw)+")":"")+' · '+list.length+'명</h4>';
+  if(!list.length) h += '<div style="color:var(--sub);font-size:12px">이 날 대기·승인된 휴가가 없습니다.</div>';
+  list.forEach(function(r){
+    var sl = statusLabel(r), d = reqData(r)||{};
+    h += '<div class="it" data-id="'+esc(r.id)+'"><span><span class="nm">'+esc(r.employee_name||"-")+'</span> <span class="sb">'+esc(r.department_name||"")+'</span></span>'+
+         '<span><span class="'+(sl==="대기"?"st-w":"st-o")+'">'+sl+'</span> <span class="sb">'+esc(d.leave_name||"")+'</span></span></div>';
+  });
+  box.innerHTML = h;
+}
+function lvFind(id){ return LV.rows.filter(function(r){ return String(r.id)===String(id); })[0]||null; }
+$("lv-box").addEventListener("click", function(e){
+  var nmEl = e.target.closest ? e.target.closest(".lvn[data-id]") : null;
+  var td = e.target.closest ? e.target.closest("td[data-d]") : null;
+  if(nmEl && window.innerWidth>700){ e.stopPropagation(); var r = lvFind(nmEl.dataset.id); if(r) showRequestDetail(r); return; }
+  if(td){ LV.sel = td.dataset.d; lvRender(); }
+});
+$("lv-day").addEventListener("click", function(e){
+  var it = e.target.closest ? e.target.closest(".it[data-id]") : null;
+  if(it){ var r = lvFind(it.dataset.id); if(r) showRequestDetail(r); }
+});
+function lvShift(k){ LV.month += k; if(LV.month<1){ LV.month = 12; LV.year--; } else if(LV.month>12){ LV.month = 1; LV.year++; } lvLoad(); }
+$("lv-prev").onclick = function(){ lvShift(-1); };
+$("lv-next").onclick = function(){ lvShift(1); };
+$("lv-today").onclick = function(){ var n = new Date(); LV.year = n.getFullYear(); LV.month = n.getMonth()+1; lvLoad(); };
+$("lv-reload").onclick = function(){ lvLoad(); };
+$("tab-leave").onclick = function(){ showRight("leave"); };
 
 /* ───────── 이벤트 연결 ───────── */
 $("lg-btn").onclick = doLogin;
