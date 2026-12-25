@@ -206,7 +206,7 @@ body[data-tab=req] #left,body[data-tab=cal] #left{display:none}
 #bnav button.on{color:var(--blue);font-weight:bold;box-shadow:inset 0 3px 0 var(--blue)}
 .zoom{display:inline-flex;gap:4px}
 .zoom button{padding:6px 10px}
-#sheet>*,#msheet>*{zoom:var(--sz,1)}
+#sheet>*,#msheet>*{zoom:var(--sz,1);min-width:720px}
 #sheet,#msheet{touch-action:pan-x pan-y;-webkit-overflow-scrolling:touch}
 td.nm.dragging{opacity:1;outline:3px solid #f97316;outline-offset:-3px;background:#ffedd5}
 #modal{padding-top:4vh}
@@ -313,8 +313,6 @@ td.nm.dragging{opacity:1;outline:3px solid #f97316;outline-offset:-3px;backgroun
     </div>
     </section>
   </div>
-</div>
-
 <nav id="bnav">
   <button data-t="sheet" class="on">근태현황표</button>
   <button data-t="req">요청관리</button>
