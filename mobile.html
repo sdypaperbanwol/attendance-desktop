@@ -234,6 +234,22 @@ button{min-height:34px;padding:4px 9px;font-size:13px}
 header.top{padding:6px 10px}
 #sheet .logo,#msheet .logo{float:none;margin:8px 0 0;text-align:right}
 
+
+.tg{display:flex;flex-direction:column;flex-wrap:nowrap;align-items:stretch;gap:6px;padding:6px}
+.tg .r{width:100%}
+.info .n{white-space:normal}
+.tg .r>input[type=date]{padding:2px 4px;font-size:13px}
+.tg .r{display:flex;gap:6px;align-items:stretch}
+.tg .r>*{min-width:0;margin:0}
+.tg .r>button{flex:1 1 0;min-height:38px;padding:4px 2px;white-space:nowrap;font-size:13px}
+.tg .r>select,.tg .r>input[type=date]{height:38px;min-height:38px;font-size:14px}
+.tg .r>select{flex:1 1 0}
+.tg .r>input[type=date]{flex:2.2 1 0}
+.tg .r1>#rp-fav{flex:0 0 44px}
+.tg .r1>#rp-load,.tg .r1>#mt-load{flex:0 0 64px}
+#left{position:relative}
+.zfab{position:absolute;right:10px;bottom:10px;z-index:6;display:flex;gap:4px;background:rgba(255,255,255,.92);border:1px solid var(--line);border-radius:8px;padding:3px;box-shadow:0 2px 8px rgba(0,0,0,.18)}
+.zfab button{min-height:32px;min-width:36px;padding:2px 8px}
 </style>
 </head>
 <body>
@@ -265,33 +281,22 @@ header.top{padding:6px 10px}
   <div class="panes">
     <section class="pane" id="left">
       <div class="tabs"><button id="tab-sheet" class="on">근태현황표</button></div>
+      <div class="zfab"><button id="z-out">－</button><button id="z-in">＋</button><button id="z-fit">맞춤</button></div>
       <div class="view" id="v-sheet">
-      <div class="tool">
-        <span class="lbl">조회일자</span><input type="date" id="rp-date">
-        <button id="rp-prev">전일</button><button id="rp-today">오늘</button><button id="rp-next">다음날</button>
-        <span class="lbl">조회범위</span><select id="rp-scope" style="min-width:170px"></select>
-        <button id="rp-fav" title="즐겨찾기">☆</button>
-        <button id="rp-load" class="primary">조회</button>
-        <span class="sep"></span>
-        <span class="grow"></span>
-        <span class="zoom"><button id="z-out">－</button><button id="z-in">＋</button><button id="z-fit">맞춤</button></span>
-        <button id="rp-swap" hidden>끼워넣기</button><button id="rp-seat">자리 편집</button>
-        <button id="rp-pdf" hidden>PDF 저장</button>
-        <button id="rp-save" disabled>변경사항 저장</button>
+      <div class="tool tg">
+        <div class="r r1"><select id="rp-scope"></select><button id="rp-fav" title="즐겨찾기">☆</button><button id="rp-load" class="primary">조회</button></div>
+        <div class="r r2"><input type="date" id="rp-date"><button id="rp-prev">전일</button><button id="rp-today">오늘</button><button id="rp-next">다음날</button></div>
+        <div class="r r3"><button id="rp-seat">자리 편집</button><button id="rp-swap" hidden>끼워넣기</button><button id="rp-save" disabled>변경사항 저장</button><button id="rp-pdf" hidden>PDF 저장</button></div>
       </div>
       <div class="info"><span class="n" id="rp-info"></span><span id="rp-warn" style="color:var(--red)"></span><span id="rp-seatmsg" style="color:#1d4ed8"></span><span style="flex:1"></span><button id="rp-confirm" style="font-weight:normal">부서 확인</button></div>
       <div class="sheetwrap" id="sheet"><div class="empty">조회 중...</div></div>
       </div>
       <div class="view" id="v-master" hidden>
-        <div class="tool">
-          <span class="lbl">조회범위</span><select id="mt-scope" style="min-width:170px"></select>
-          <span class="lbl">조회일자</span><input type="date" id="mt-date">
-          <button id="mt-prev">전일</button><button id="mt-today">오늘</button><button id="mt-next">다음날</button>
-          <button id="mt-load" class="primary">조회</button>
-          <span class="sep"></span>
-          <button id="mt-add">사람 추가</button><button id="mt-swap" hidden>끼워넣기</button><button id="mt-seat">자리 편집</button><button id="mt-seatcancel" hidden>취소</button><button id="mt-del" class="danger">빼기</button>
-          <span class="grow"></span>
-          <button id="mt-save" disabled>변경사항 저장</button>
+        <div class="tool tg">
+          <div class="r r1"><select id="mt-scope"></select><button id="mt-load" class="primary">조회</button></div>
+          <div class="r r2"><input type="date" id="mt-date"><button id="mt-prev">전일</button><button id="mt-today">오늘</button><button id="mt-next">다음날</button></div>
+          <div class="r r3"><button id="mt-add">사람 추가</button><button id="mt-seat">자리 편집</button><button id="mt-seatcancel" hidden>취소</button><button id="mt-swap" hidden>끼워넣기</button><button id="mt-del" class="danger">빼기</button></div>
+          <div class="r r4"><button id="mt-save" disabled>변경사항 저장</button></div>
         </div>
         <div class="info"><span class="n" id="mt-info"></span></div>
         <div class="sheetwrap" id="msheet"><div class="empty">마스터 목록 탭을 열면 조회합니다.</div></div>
