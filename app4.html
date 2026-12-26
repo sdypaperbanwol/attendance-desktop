@@ -224,6 +224,8 @@ table.lvt td.today .dn{font-weight:bold;color:#fff;background:#2563eb;border-rad
 .wk td.sum{font-weight:bold;background:#f8fafc}
 .wk .dot{color:#b45309;font-size:10px;vertical-align:super;margin-left:1px}
 .wk tr.sepb td{border-top:1px solid #8b95a5}
+#rtabs button{cursor:grab}
+#rtabs button.dragging{opacity:.45}
 </style>
 </head>
 <body>
@@ -285,7 +287,7 @@ table.lvt td.today .dn{font-weight:bold;color:#fff;background:#2563eb;border-rad
       </div>
     </section>
     <section class="pane" id="right">
-      <div class="tabs"><button id="tab-req" class="on">요청관리</button><button id="tab-leave">휴가 달력</button><button id="tab-cal">교대 캘린더</button><button id="tab-week">주간 근무</button></div>
+      <div class="tabs" id="rtabs"><button id="tab-req" class="on">요청관리</button><button id="tab-leave">휴가 달력</button><button id="tab-week">주간 근무</button><button id="tab-cal">교대 캘린더</button></div>
       <div class="view" id="v-req">
       <div class="rqf">
         <div class="f"><label>시작일</label><input type="date" id="rq-start"></div>
@@ -602,6 +604,7 @@ function enterMain(){
   $("rq-start").value = ymd(first); $("rq-end").value = ymd(last);
   loadReport();
   loadRequests();
+  rtabApply();
 }
 function logout(){
   wkReset();
@@ -2037,6 +2040,33 @@ $("wk-reload").onclick = function(){ wkLoad(true); };
 $("wk-date").onchange = wkInfo;
 $("wk-date").addEventListener("keydown", function(e){ if(e.key==="Enter") wkLoad(false); });
 $("tab-week").onclick = function(){ showRight("week"); };
+
+/* ───────── 오른쪽 탭 순서 (끌어서 바꾸기, 이 PC 설정 파일에 저장, 맨 왼쪽 탭이 먼저 열림) ───────── */
+var RT_IDS = ["tab-req","tab-leave","tab-week","tab-cal"];
+var RT_KEY = {"tab-req":"req","tab-leave":"leave","tab-week":"week","tab-cal":"cal"};
+function rtabOrder(){ return Array.prototype.map.call($("rtabs").querySelectorAll("button"), function(b){ return b.id; }); }
+function rtabApply(){
+  var saved = (S.cfg && S.cfg.right_tab_order) || [], order = [];
+  saved.forEach(function(id){ if(RT_IDS.indexOf(id)>=0 && order.indexOf(id)<0) order.push(id); });
+  RT_IDS.forEach(function(id){ if(order.indexOf(id)<0) order.push(id); });
+  order.forEach(function(id){ $("rtabs").appendChild($(id)); });
+  showRight(RT_KEY[rtabOrder()[0]]);
+}
+(function(){
+  var box = $("rtabs"), drag = null;
+  RT_IDS.forEach(function(id){
+    var b = $(id); b.draggable = true; b.title = "끌어서 순서를 바꿀 수 있습니다";
+    b.addEventListener("dragstart", function(e){ drag = b; b.classList.add("dragging"); try{ e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", id); }catch(x){} });
+    b.addEventListener("dragend", function(){ if(drag) drag.classList.remove("dragging"); drag = null; saveCfg({right_tab_order: rtabOrder()}); });
+    b.addEventListener("dragover", function(e){
+      if(!drag || drag===b) return; e.preventDefault();
+      var r = b.getBoundingClientRect();
+      if(e.clientX < r.left + r.width/2){ if(b.previousSibling!==drag) box.insertBefore(drag, b); }
+      else { if(b.nextSibling!==drag) box.insertBefore(drag, b.nextSibling); }
+    });
+  });
+  box.addEventListener("drop", function(e){ e.preventDefault(); });
+})();
 
 /* ───────── 이벤트 연결 ───────── */
 $("lg-btn").onclick = doLogin;
