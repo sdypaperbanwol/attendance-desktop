@@ -73,6 +73,9 @@ table.tier th.bar{background:#d9d9d9;font-size:13px;height:22px}
 table.tier th.hd{background:#ececec;font-size:11px;height:19px}
 table.tier tr.dr td{height:46px}
 table.tier td.first,table.tier th.first{border-left:2px solid #111}
+.sdrop .opt{padding:5px 12px;cursor:pointer;white-space:nowrap}
+.sdrop .opt.hl{background:#e8effc}
+.sdrop .opt.cur{font-weight:bold;color:var(--blue)}
 table.lvbox{margin-top:-4px}
 table.lvbox th.lvh{width:6.5%;height:auto;padding:4px 3px}
 table.lvbox td.lvl{text-align:left;padding:4px 10px;font-size:12px;line-height:1.7}
@@ -1870,6 +1873,58 @@ $("cal-today-btn").onclick = function(){ var n = new Date(); calYear = n.getFull
 $("cal-m-btn").onclick = function(){ calMode = "month"; calRender(true); };
 $("cal-y-btn").onclick = function(){ calMode = "year"; calRender(true); };
 $("mt-scope").onchange = function(){ if(this.value!==MASTER_VAL) leaveMaster(this.value); };
+
+/* 조회범위 목록: 펼치면 항상 맨 위부터 보이게 (기본 선택 상자는 선택한 항목 위치로 스크롤됨) — 마우스 PC에서만 */
+function scopeDropdown(sel){
+  if(!window.matchMedia || !matchMedia("(pointer:fine)").matches) return;
+  var pop = null, hl = -1;
+  function items(){ return pop? pop.querySelectorAll(".opt") : []; }
+  function paint(){ var it = items(); for(var i=0;i<it.length;i++) it[i].classList.toggle("hl", i===hl); }
+  function close(){
+    if(!pop) return;
+    pop.remove(); pop = null; hl = -1;
+    document.removeEventListener("mousedown", outside, true);
+    document.removeEventListener("keydown", keys, true);
+    window.removeEventListener("resize", close);
+  }
+  function pick(i){
+    var o = sel.options[i]; if(!o) return;
+    close(); sel.focus();
+    if(sel.value!==o.value){ sel.value = o.value; sel.dispatchEvent(new Event("change",{bubbles:true})); }
+  }
+  function outside(e){ if(pop && !pop.contains(e.target) && e.target!==sel) close(); }
+  function keys(e){
+    if(!pop) return;
+    var n = sel.options.length;
+    if(e.key==="Escape"){ e.preventDefault(); e.stopPropagation(); close(); sel.focus(); }
+    else if(e.key==="ArrowDown"){ e.preventDefault(); hl = Math.min(n-1, hl+1); paint(); items()[hl].scrollIntoView({block:"nearest"}); }
+    else if(e.key==="ArrowUp"){ e.preventDefault(); hl = Math.max(0, hl-1); paint(); items()[hl].scrollIntoView({block:"nearest"}); }
+    else if(e.key==="Enter"){ e.preventDefault(); e.stopPropagation(); if(hl>=0) pick(hl); else close(); }
+    else if(e.key==="Tab"){ close(); }
+  }
+  function open(){
+    if(pop){ close(); return; }
+    var r = sel.getBoundingClientRect(), room = Math.max(160, window.innerHeight - r.bottom - 12);
+    pop = document.createElement("div"); pop.className = "sdrop"; pop.setAttribute("role","listbox");
+    pop.style.cssText = "position:fixed;z-index:3000;left:"+r.left+"px;top:"+(r.bottom+2)+"px;min-width:"+r.width+"px;max-height:"+Math.min(380, room)+"px;overflow:auto;background:#fff;border:1px solid var(--line);border-radius:4px;box-shadow:0 6px 18px rgba(0,0,0,.18);padding:3px 0;font-size:13px";
+    for(var i=0;i<sel.options.length;i++){
+      var d = document.createElement("div"); d.className = "opt"+(sel.selectedIndex===i?" cur":""); d.textContent = sel.options[i].textContent; d.dataset.i = i; d.setAttribute("role","option");
+      d.addEventListener("mousemove", (function(k){ return function(){ hl = k; paint(); }; })(i));
+      d.addEventListener("click", (function(k){ return function(){ pick(k); }; })(i));
+      pop.appendChild(d);
+    }
+    document.body.appendChild(pop); pop.scrollTop = 0;
+    hl = sel.selectedIndex; paint();
+    document.addEventListener("mousedown", outside, true);
+    document.addEventListener("keydown", keys, true);
+    window.addEventListener("resize", close);
+  }
+  sel.addEventListener("mousedown", function(e){ if(e.button!==0) return; e.preventDefault(); sel.focus(); open(); });
+  sel.addEventListener("keydown", function(e){
+    if(e.key==="Enter"||e.key===" "||e.key==="ArrowDown"||e.key==="ArrowUp"){ e.preventDefault(); open(); }
+  });
+}
+scopeDropdown($("rp-scope")); scopeDropdown($("mt-scope"));
 $("mt-load").onclick = mGuardedLoad;
 $("mt-date").addEventListener("keydown", function(e){ if(e.key==="Enter") mGuardedLoad(); });
 $("mt-prev").onclick = function(){ mShift(-1); };
