@@ -239,6 +239,12 @@ table.lvt td.today .dn{font-weight:bold;color:#fff;background:#2563eb;border-rad
 .wkseg button{border-radius:0}
 .wkseg button:first-child{border-radius:4px 0 0 4px}.wkseg button:last-child{border-radius:0 4px 4px 0;border-left:0}
 .wkseg button.on{background:#2563eb;color:#fff;border-color:#2563eb;font-weight:bold}
+.wk td.simok{cursor:pointer;outline:1px dashed #93c5fd;outline-offset:-2px}
+.wk td.sim{background:#e0edff;color:#1d4ed8;font-weight:bold}
+.wk td.simsum{color:#1d4ed8}
+.wk td input[type=number]{-moz-appearance:textfield}
+.wk td input[type=number]::-webkit-inner-spin-button,.wk td input[type=number]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+#wk-sim.on{background:#2563eb;color:#fff;border-color:#2563eb;font-weight:bold}
 .panes.rcol #right{display:none}
 .panes.rcol #left{flex:1}
 #rcol-btn{align-self:center;flex:none;width:18px;height:72px;padding:0;border-radius:6px;font-size:11px}
@@ -312,10 +318,12 @@ table.lvt td.today .dn{font-weight:bold;color:#fff;background:#2563eb;border-rad
           <span class="wkseg"><button id="wk-m1" class="on">1주</button><button id="wk-m4">4주</button></span>
           <button id="wk-load" class="primary">불러오기</button>
           <button id="wk-reload">새로고침</button>
+          <button id="wk-sim" title="빈 칸에 숫자를 넣어 합계를 미리 계산해 봅니다(저장되지 않음)">시뮬레이션</button>
           <span class="grow"></span>
           <span id="wk-info" style="color:var(--sub)"></span>
         </div>
         <div class="hint" id="wk-hint">※ 1주 = 기준일이 속한 월~일, 4주 = 기준일이 속한 4주 구간(<span id="wk-basetxt"></span>부터 28일씩, 시작일은 설정에서 바꿀 수 있음)입니다. 수정출근~수정퇴근 시간 차이를 단순 합산한 참고용 숫자이며 휴게시간은 빼지 않습니다. 칸을 누르면 시간·연장·비고가 보이고, 비고가 있는 칸에는 점(•)이 붙습니다.</div>
+        <div class="hint" id="wk-simbar" hidden style="color:#1d4ed8;font-weight:bold">시뮬레이션 중 · 시간이 없는 칸을 눌러 숫자를 넣어 보십시오. 입력한 숫자는 저장되지 않으며, 끄면 사라집니다.</div>
         <div class="wkwrap" id="wk-box"><div class="empty">'불러오기'를 누르면 조회합니다.</div></div>
       </div>
     </section>
@@ -614,7 +622,7 @@ async function doLogin(){
 
 function enterMain(){
   $("login").hidden = true; $("main").hidden = false;
-  $("ver").textContent = APP_VERSION + " · app4 " + "12/26 19:24";
+  $("ver").textContent = APP_VERSION + " · app4 " + "12/26 19:39";
   $("who").textContent = (S.user.department_name||"")+" · "+(S.user.name||"")+" "+(S.user.position||"");
   $("scopeChip").textContent = "조회 가능 부서 "+S.scope.options.length+"개";
   $("rp-confirm").disabled = !canConfirm();
@@ -1893,6 +1901,7 @@ $("tab-leave").onclick = function(){ showRight("leave"); };
 /* ───────── 주간 근무 (조회범위 사람별, 월~일, 수정출근~수정퇴근 단순 합산, 읽기 전용) ───────── */
 var W = {dept:"", mon:null, n:7, mode:1, owner:"", cache:{}, serial:0, loaded:false, people:{}, order:[], days:[], fails:0, label:"", was:false, prevCol:false};
 var WKON = false, RCOL = false;
+W.sim = {on:false, v:{}};   /* 시뮬레이션: v["사번|날짜"] = 분. 메모리에만 있고 끄면 사라짐 */
 var WK_DOW = ["월","화","수","목","금","토","일"];
 var WK_BASE_DEFAULT = "2026-10-05";   /* 4주 구간 기준 기본값: 이 날짜부터 28일씩. 설정 버튼으로 바꾸면 이 PC 설정 파일(wk_base)에 저장 */
 function wkBaseValid(v){
@@ -2012,7 +2021,8 @@ function wkSetMode(m){
   wkInfo(); wkSyncCol();
 }
 function wkReset(){
-  W.serial++; W.cache = {}; W.people = {}; W.order = []; W.days = []; W.fails = 0; W.failDays = {}; W.loaded = false; W.mon = null; W.owner = ""; W.label = "";
+  W.serial++; W.cache = {}; W.people = {}; W.order = []; W.days = []; W.fails = 0; W.failDays = {}; W.loaded = false; W.mon = null; W.owner = ""; W.label = ""; W.sim = {on:false, v:{}};
+  try{ wkSimUi(); }catch(e){}
   try{
     $("wk-box").innerHTML = '<div class="empty">\'불러오기\'를 누르면 조회합니다.</div>';
     $("wk-date").value = ""; $("wk-info").textContent = ""; $("wk-scope").innerHTML = "";
@@ -2140,7 +2150,7 @@ function wkDraw(){
   W.order.forEach(function(k){
     var p = W.people[k], tot = 0, any = false, cls = (prev!==null && prev!==p.bucket)? ' class="sepb"' : "";
     prev = p.bucket;
-    var cells = [], wsum = 0, wany = false, wfail = false;
+    var cells = [], wsum = 0, wany = false, wfail = false, wsim = false, tsim = false;
     W.days.forEach(function(d, i){
       var c = (four && i%7===0) ? "wl " : "";
       if(W.failDays && W.failDays[d]){ wfail = true; cells.push('<td class="'+c+'err" title="이 날짜는 조회에 실패했습니다">?</td>'); }
@@ -2148,21 +2158,26 @@ function wkDraw(){
         var m = wkDayMin(p, d), rows = p.days[d]||[];
         var note = rows.some(function(r){ return String(r.note_raw||"").trim()!==""; });
         var sh = wkShadeFor(rows), sty = sh ? ' style="background:'+WK_COLORS[sh.c]+'" title="비고에 \''+esc(sh.t)+'\' 포함"' : "";
+        var simOn = W.sim.on, sv = W.sim.v[k+"|"+d], da = ' data-k="'+esc(k)+'" data-d="'+d+'"';
         if(m===null){
-          if(!rows.length && !note) cells.push('<td class="'+c+'none">-</td>');
-          else cells.push('<td class="'+c+'wc none" data-k="'+esc(k)+'" data-d="'+d+'"'+sty+'>-'+(note?'<span class="dot">•</span>':"")+'</td>');
+          if(sv){
+            tot += sv; any = true; wsum += sv; wany = true; wsim = true; tsim = true;
+            cells.push('<td class="'+c+'sim simok"'+da+'>'+esc(minutesToHoursStr(sv))+(note?'<span class="dot">•</span>':"")+'</td>');
+          }
+          else if(!rows.length && !note) cells.push(simOn ? '<td class="'+c+'none simok"'+da+'>-</td>' : '<td class="'+c+'none">-</td>');
+          else cells.push('<td class="'+c+'wc none'+(simOn?' simok':'')+'"'+da+sty+'>-'+(note?'<span class="dot">•</span>':"")+'</td>');
         } else {
           tot += m; any = true; wsum += m; wany = true;
           cells.push('<td class="'+c+'wc" data-k="'+esc(k)+'" data-d="'+d+'"'+sty+'>'+esc(minutesToHoursStr(m))+(note?'<span class="dot">•</span>':"")+'</td>');
         }
       }
       if(four && i%7===6){
-        cells.push('<td class="sub">'+(wany? esc(minutesToHoursStr(wsum)) : "-")+(wfail&&wany?" ?":"")+'</td>');
-        wsum = 0; wany = false; wfail = false;
+        cells.push('<td class="sub'+(wsim?' simsum':'')+'">'+(wany? esc(minutesToHoursStr(wsum)) : "-")+(wfail&&wany?" ?":"")+'</td>');
+        wsum = 0; wany = false; wfail = false; wsim = false;
       }
     });
     h.push('<tr'+cls+'><td class="nm">'+esc(p.name)+'</td><td class="jo">'+esc(p.bucket==="미분류"?"":p.bucket)+'</td>'+cells.join("")+
-      '<td class="'+(four?"tot":"sum")+'">'+(any? esc(minutesToHoursStr(tot)) : "-")+(W.fails&&any?" ?":"")+'</td></tr>');
+      '<td class="'+(four?"tot":"sum")+(tsim?" simsum":"")+'">'+(any? esc(minutesToHoursStr(tot)) : "-")+(W.fails&&any?" ?":"")+'</td></tr>');
   });
   h.push('</tbody></table>');
   $("wk-box").innerHTML = h.join("");
@@ -2194,7 +2209,41 @@ function wkDetail(key, date){
   var box = document.createElement("div"); box.innerHTML = html;
   return modal({text:"근무 상세",body:box,wide:true,buttons:[{label:"닫기",value:true,primary:true}],cancelValue:true,enterValue:true});
 }
+function wkRedraw(){ var b = $("wk-box"), st = b.scrollTop, sl = b.scrollLeft; wkDraw(); b.scrollTop = st; b.scrollLeft = sl; }
+function wkSimUi(){
+  $("wk-sim").classList.toggle("on", W.sim.on); $("wk-simbar").hidden = !W.sim.on;
+  $("wk-sim").textContent = W.sim.on ? "시뮬레이션 끄기" : "시뮬레이션";
+}
+function wkSimEdit(td){
+  var key = td.dataset.k+"|"+td.dataset.d, cur = W.sim.v[key], done = false;
+  var inp = document.createElement("input"); inp.type = "number"; inp.step = "0.5"; inp.min = "0"; inp.max = "24";
+  inp.style.cssText = "width:100%;box-sizing:border-box;min-width:26px;text-align:center;font-size:12px;padding:1px";
+  inp.value = cur ? String(cur/60) : "";
+  td.innerHTML = ""; td.appendChild(inp); inp.focus(); inp.select();
+  function commit(save){
+    if(done) return; done = true;
+    if(save){ var x = parseFloat(inp.value); if(isFinite(x) && x>0 && x<=24) W.sim.v[key] = Math.round(x*60); else delete W.sim.v[key]; }
+    wkRedraw();
+  }
+  inp.onkeydown = function(e){
+    if(e.key==="Enter"){ e.preventDefault(); commit(true); }
+    else if(e.key==="Escape"){ e.preventDefault(); e.stopPropagation(); commit(false); }
+  };
+  inp.onblur = function(){ commit(true); };
+}
+async function wkSimToggle(){
+  if(!W.sim.on){ W.sim.on = true; wkSimUi(); if(W.loaded) wkRedraw(); return; }
+  if(Object.keys(W.sim.v).length && !(await ask("입력한 시뮬레이션 숫자가 사라집니다.\n시뮬레이션을 끄시겠습니까?"))) return;
+  W.sim = {on:false, v:{}}; wkSimUi(); if(W.loaded) wkRedraw();
+}
+async function wkSimLeave(){
+  if(Object.keys(W.sim.v).length && !(await ask("시뮬레이션에 입력한 숫자가 있습니다.\n다른 탭으로 가면 사라집니다. 이동하시겠습니까?"))) return false;
+  W.sim = {on:false, v:{}}; wkSimUi(); return true;
+}
+$("wk-sim").onclick = wkSimToggle;
 $("wk-box").addEventListener("click", function(e){
+  var t0 = e.target.closest ? e.target.closest("td.simok") : null;
+  if(t0 && W.sim.on){ if(e.target.tagName!=="INPUT") wkSimEdit(t0); return; }
   var td = e.target.closest ? e.target.closest("td.wc") : null;
   if(td) wkDetail(td.dataset.k, td.dataset.d);
 });
@@ -2282,7 +2331,7 @@ $("sheet").addEventListener("click", function(e){
   var k = td.dataset.k;
   if(k==="time") editTime(r); else if(k==="ot"||k==="note") editText(r,k);
 });
-$("tab-sheet").onclick = function(){ showTab("work"); };
+$("tab-sheet").onclick = async function(){ if(WKON && W.sim.on){ if(!(await wkSimLeave())) return; } showTab("work"); };
 $("tab-req").onclick = function(){ showRight("req"); };
 $("tab-cal").onclick = function(){ showRight("cal"); };
 $("helpBtn").onclick = openHelp;
