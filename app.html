@@ -813,6 +813,7 @@ async function loadDayLeaves(date, opt){
 async function loadReport(){
   var date = $("rp-date").value, opt = curScope();
   if(!date){ return; }
+  if(!S.highlight && date!==S.loadedDate) S.selEmp = null;
   $("sheet").innerHTML = '<div class="empty">조회 중...</div>';
   try{
     var j = await api("GET","/api/work-status/report",{work_date:date,department_id:opt.department_id,include_descendants:String(opt.include_descendants!==false)});
@@ -1853,7 +1854,7 @@ $("rp-confirm").onclick = deptConfirm;
 $("sheet").addEventListener("click", function(e){
   var td = e.target.closest("td"); if(!td||!td.dataset.key||S.seat.editing) return;
   var r = findRow(td.dataset.key); if(!r) return;
-  if(td.classList.contains("nm")){ S.selEmp = td.dataset.key; document.querySelectorAll("#sheet td.nm.sel").forEach(function(x){x.classList.remove("sel");}); td.classList.add("sel"); return; }
+  if(td.classList.contains("nm")){ var was = td.classList.contains("sel"); document.querySelectorAll("#sheet td.nm.sel").forEach(function(x){x.classList.remove("sel");}); if(was){ S.selEmp = null; } else { S.selEmp = td.dataset.key; td.classList.add("sel"); } return; }
   if(!canEdit() || r.schedule_id==null) return;
   var k = td.dataset.k;
   if(k==="time") editTime(r); else if(k==="ot"||k==="note") editText(r,k);
