@@ -593,7 +593,7 @@ async function doLogin(){
 
 function enterMain(){
   $("login").hidden = true; $("main").hidden = false;
-  $("ver").textContent = APP_VERSION + " · app4 " + "12/26 17:42";
+  $("ver").textContent = APP_VERSION + " · app4 " + "12/26 17:48";
   $("who").textContent = (S.user.department_name||"")+" · "+(S.user.name||"")+" "+(S.user.position||"");
   $("scopeChip").textContent = "조회 가능 부서 "+S.scope.options.length+"개";
   $("rp-confirm").disabled = !canConfirm();
@@ -2018,10 +2018,10 @@ function wkDetail(key, date){
     var tm = (r.adj_start!=="-"&&r.adj_end!=="-")? fmtColon(r.adj_start)+" ~ "+fmtColon(r.adj_end)+(r.adjusted_is_next_day? " (다음 날 퇴근)" : "") : "수정출근·수정퇴근 없음";
     var bc = ((r.check_in&&r.check_in!=="-")||(r.check_out&&r.check_out!=="-"))? (r.check_in||"-")+" ~ "+(r.check_out||"-") : "-";
     html += '<tr><th '+th+'>수정 시간'+esc(tag)+'</th><td '+td+'>'+esc(tm)+'</td></tr>'+
-      '<tr><th '+th+'>계산 시간</th><td '+td+'>'+(m===null? "-" : esc(minutesToHoursStr(m))+" 시간")+'</td></tr>'+
+      '<tr><th '+th+'>비콘 출퇴근</th><td '+td+'>'+esc(bc)+'</td></tr>'+
       '<tr><th '+th+'>정규</th><td '+td+'>'+(m===null? "-" : esc(minutesToHoursStr(reg))+" 시간"+(over? ' <span style="color:#b91c1c">(연장이 계산 시간보다 큼, 확인 필요)</span>' : ""))+'</td></tr>'+
       '<tr><th '+th+'>연장</th><td '+td+'>'+(r.overtime==="-"? "-" : esc(r.overtime)+" 시간")+'</td></tr>'+
-      '<tr><th '+th+'>비콘 출퇴근</th><td '+td+'>'+esc(bc)+'</td></tr>'+
+      '<tr><th '+th+'>계산 시간</th><td '+td+'>'+(m===null? "-" : esc(minutesToHoursStr(m))+" 시간")+'</td></tr>'+
       '<tr><th '+th+'>비고</th><td '+td+'>'+(String(r.note_raw||"").trim()? esc(r.note_raw) : "-")+'</td></tr>';
   });
   html += '</table><div style="color:var(--sub);font-size:12px;margin-top:8px">※ 정규 = 계산 시간 − 연장. 휴게시간은 빼지 않은 참고용 숫자입니다.</div>';
