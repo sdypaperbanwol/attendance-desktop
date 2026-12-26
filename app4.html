@@ -593,7 +593,7 @@ async function doLogin(){
 
 function enterMain(){
   $("login").hidden = true; $("main").hidden = false;
-  $("ver").textContent = APP_VERSION;
+  $("ver").textContent = APP_VERSION + " · app4 " + "12/26 17:39";
   $("who").textContent = (S.user.department_name||"")+" · "+(S.user.name||"")+" "+(S.user.position||"");
   $("scopeChip").textContent = "조회 가능 부서 "+S.scope.options.length+"개";
   $("rp-confirm").disabled = !canConfirm();
