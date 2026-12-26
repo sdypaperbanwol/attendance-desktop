@@ -267,7 +267,7 @@ table.lvt td.today .dn{font-weight:bold;color:#fff;background:#2563eb;border-rad
     <span class="chip blue" id="scopeChip"></span>
     <span class="chip" id="badge" title="누르면 미승인 요청만 보입니다">미승인 요청 조회 중...</span>
     <span class="sp"></span>
-    <button id="helpBtn">도움말</button>
+    <button id="setBtn">설정</button><button id="helpBtn">도움말</button>
     <button id="logoutBtn">로그아웃</button>
   </header>
   <div class="panes">
@@ -315,7 +315,7 @@ table.lvt td.today .dn{font-weight:bold;color:#fff;background:#2563eb;border-rad
           <span class="grow"></span>
           <span id="wk-info" style="color:var(--sub)"></span>
         </div>
-        <div class="hint" id="wk-hint">※ 1주 = 기준일이 속한 월~일, 4주 = 기준일이 속한 4주 구간(2026-10-05부터 28일씩)입니다. 수정출근~수정퇴근 시간 차이를 단순 합산한 참고용 숫자이며 휴게시간은 빼지 않습니다. 칸을 누르면 시간·연장·비고가 보이고, 비고가 있는 칸에는 점(•)이 붙습니다.</div>
+        <div class="hint" id="wk-hint">※ 1주 = 기준일이 속한 월~일, 4주 = 기준일이 속한 4주 구간(<span id="wk-basetxt"></span>부터 28일씩, 시작일은 설정에서 바꿀 수 있음)입니다. 수정출근~수정퇴근 시간 차이를 단순 합산한 참고용 숫자이며 휴게시간은 빼지 않습니다. 칸을 누르면 시간·연장·비고가 보이고, 비고가 있는 칸에는 점(•)이 붙습니다.</div>
         <div class="wkwrap" id="wk-box"><div class="empty">'불러오기'를 누르면 조회합니다.</div></div>
       </div>
     </section>
@@ -614,7 +614,7 @@ async function doLogin(){
 
 function enterMain(){
   $("login").hidden = true; $("main").hidden = false;
-  $("ver").textContent = APP_VERSION + " · app4 " + "12/26 18:41";
+  $("ver").textContent = APP_VERSION + " · app4 " + "12/26 18:50";
   $("who").textContent = (S.user.department_name||"")+" · "+(S.user.name||"")+" "+(S.user.position||"");
   $("scopeChip").textContent = "조회 가능 부서 "+S.scope.options.length+"개";
   $("rp-confirm").disabled = !canConfirm();
@@ -1894,16 +1894,49 @@ $("tab-leave").onclick = function(){ showRight("leave"); };
 var W = {dept:"", mon:null, n:7, mode:1, owner:"", cache:{}, serial:0, loaded:false, people:{}, order:[], days:[], fails:0, label:"", was:false, prevCol:false};
 var WKON = false, RCOL = false;
 var WK_DOW = ["월","화","수","목","금","토","일"];
-var WK_BASE = [2026, 9, 5];   /* 4주 구간 기준: 2026-10-05부터 28일씩 */
+var WK_BASE_DEFAULT = "2026-10-05";   /* 4주 구간 기준 기본값: 이 날짜부터 28일씩. 설정 버튼으로 바꾸면 이 PC 설정 파일(wk_base)에 저장 */
+function wkBaseValid(v){
+  var m = String(v||"").match(/^(\d{4})-(\d\d)-(\d\d)$/); if(!m) return false;
+  var d = new Date(+m[1], +m[2]-1, +m[3]); return d.getFullYear()===+m[1] && d.getMonth()===+m[2]-1 && d.getDate()===+m[3];
+}
+function wkBaseStr(){ var v = S.cfg && S.cfg.wk_base; return wkBaseValid(v) ? v : WK_BASE_DEFAULT; }
 function wkMonday(v){
   var m = String(v||"").match(/^(\d{4})-(\d\d)-(\d\d)$/); if(!m) return null;
   var d = new Date(+m[1], +m[2]-1, +m[3]); d.setDate(d.getDate()-((d.getDay()+6)%7)); return ymd(d);
 }
-function wkBlock(v){
+function wkBlockFrom(v, base){
   var m = String(v||"").match(/^(\d{4})-(\d\d)-(\d\d)$/); if(!m) return null;
-  var diff = Math.round((new Date(+m[1], +m[2]-1, +m[3]) - new Date(WK_BASE[0], WK_BASE[1], WK_BASE[2]))/86400000);
+  var b = base.split("-").map(Number);
+  var diff = Math.round((new Date(+m[1], +m[2]-1, +m[3]) - new Date(b[0], b[1]-1, b[2]))/86400000);
   var n = Math.floor(diff/28);
-  return ymd(new Date(WK_BASE[0], WK_BASE[1], WK_BASE[2]+n*28));
+  return ymd(new Date(b[0], b[1]-1, b[2]+n*28));
+}
+function wkBlock(v){ return wkBlockFrom(v, wkBaseStr()); }
+function wkBaseHint(){ var e = $("wk-basetxt"); if(e) e.textContent = wkBaseStr(); }
+async function openSettings(){
+  var box = document.createElement("div");
+  box.innerHTML = '<div style="font-weight:bold;margin-bottom:8px">주별 근무시간 · 4주 구간 시작일</div>'+
+    '<div style="display:flex;gap:10px;align-items:center"><input type="date" id="st-base"><span style="color:var(--sub)">기본값 '+WK_BASE_DEFAULT+'</span></div>'+
+    '<div id="st-msg" style="margin-top:8px;font-size:12px;min-height:34px"></div>'+
+    '<div style="color:var(--sub);font-size:12px">※ 이 PC에만 저장됩니다. 다른 PC·다른 사람은 각자 설정해야 합니다.</div>';
+  var inp = box.querySelector("#st-base"), msg = box.querySelector("#st-msg");
+  inp.value = wkBaseStr();
+  function check(){
+    var v = inp.value;
+    if(!wkBaseValid(v)){ msg.style.color = "#b91c1c"; msg.textContent = "날짜를 입력하십시오."; return false; }
+    var cur = wkBlockFrom(ymd(new Date()), v), end = wkDays(cur, 28)[27];
+    msg.style.color = "var(--sub)";
+    msg.textContent = "이 날짜부터 28일씩 끊습니다. 오늘이 속한 구간: "+cur+" ~ "+end;
+    var p = v.split("-"); if(new Date(+p[0], +p[1]-1, +p[2]).getDay()!==1){ msg.innerHTML += '<br><span style="color:#b91c1c">월요일이 아닙니다. (저장은 됩니다)</span>'; }
+    return true;
+  }
+  inp.oninput = check; inp.onchange = check; check();
+  var r = await modal({text:"설정", body:box, buttons:[{label:"닫기",value:false},{label:"기본값으로 되돌리기",value:"reset"},{label:"저장",value:"save",primary:true}], cancelValue:false,
+    beforeClose:function(v){ return v!=="save" || check(); }});
+  if(r==="save"){ await saveCfg({wk_base: inp.value}); }
+  else if(r==="reset"){ await saveCfg({wk_base: ""}); }
+  else return;
+  wkBaseHint(); wkInfo();
 }
 function wkStart(v){ return W.mode===4 ? wkBlock(v) : wkMonday(v); }
 function wkDays(start, n){
@@ -1961,7 +1994,7 @@ function wkBuildScope(){
 }
 function wkEnter(){
   if(W.owner && W.owner!==wkOwner()) wkReset();
-  wkBuildScope(); wkModeUi();
+  wkBuildScope(); wkModeUi(); wkBaseHint();
   if(!$("wk-date").value) $("wk-date").value = $("rp-date").value || ymd(new Date());
   wkInfo();
 }
@@ -2141,6 +2174,7 @@ $("wk-m1").onclick = function(){ wkSetMode(1); };
 $("wk-m4").onclick = function(){ wkSetMode(4); };
 $("wk-date").addEventListener("keydown", function(e){ if(e.key==="Enter") wkLoad(false); });
 $("tab-week").onclick = wkOpen;
+$("setBtn").onclick = openSettings;
 $("rcol-btn").onclick = function(){ rcolSet(!RCOL); };
 
 /* ───────── 오른쪽 탭 순서 (끌어서 바꾸기, 이 PC 설정 파일에 저장, 맨 왼쪽 탭이 먼저 열림) ───────── */
