@@ -614,7 +614,7 @@ async function doLogin(){
 
 function enterMain(){
   $("login").hidden = true; $("main").hidden = false;
-  $("ver").textContent = APP_VERSION + " · app4 " + "12/26 18:50";
+  $("ver").textContent = APP_VERSION + " · app4 " + "12/26 19:24";
   $("who").textContent = (S.user.department_name||"")+" · "+(S.user.name||"")+" "+(S.user.position||"");
   $("scopeChip").textContent = "조회 가능 부서 "+S.scope.options.length+"개";
   $("rp-confirm").disabled = !canConfirm();
@@ -1913,14 +1913,51 @@ function wkBlockFrom(v, base){
 }
 function wkBlock(v){ return wkBlockFrom(v, wkBaseStr()); }
 function wkBaseHint(){ var e = $("wk-basetxt"); if(e) e.textContent = wkBaseStr(); }
+var WK_COLORS = {"노랑":"#fff3b0","주황":"#ffd9a8","연두":"#d4f3c0","하늘":"#cfe8ff","분홍":"#ffd6e0","회색":"#dfe3e8"};
+var WK_SHADE_DEFAULT = [{t:"12:00~13:00", c:"노랑"}];
+/* 음영 규칙: 비고에 문구가 들어 있으면 그 칸에 색을 입힘 (숫자는 그대로). 이 PC 설정 파일(wk_shade)에 저장 */
+function wkShadeRules(){
+  var v = S.cfg && S.cfg.wk_shade;
+  if(!Array.isArray(v)) return WK_SHADE_DEFAULT;
+  return v.filter(function(x){ return x && String(x.t||"").trim() && WK_COLORS[x.c]; });
+}
+function wkNoSp(s){ return String(s||"").replace(/\s+/g,""); }
+function wkShadeFor(rows){
+  var rules = wkShadeRules(); if(!rules.length || !rows || !rows.length) return null;
+  var txt = wkNoSp(rows.map(function(r){ return r.note_raw||""; }).join(" "));
+  if(!txt) return null;
+  for(var i=0;i<rules.length;i++){ if(txt.indexOf(wkNoSp(rules[i].t))>=0) return rules[i]; }
+  return null;
+}
 async function openSettings(){
   var box = document.createElement("div");
   box.innerHTML = '<div style="font-weight:bold;margin-bottom:8px">주별 근무시간 · 4주 구간 시작일</div>'+
     '<div style="display:flex;gap:10px;align-items:center"><input type="date" id="st-base"><span style="color:var(--sub)">기본값 '+WK_BASE_DEFAULT+'</span></div>'+
     '<div id="st-msg" style="margin-top:8px;font-size:12px;min-height:34px"></div>'+
-    '<div style="color:var(--sub);font-size:12px">※ 이 PC에만 저장됩니다. 다른 PC·다른 사람은 각자 설정해야 합니다.</div>';
-  var inp = box.querySelector("#st-base"), msg = box.querySelector("#st-msg");
+    '<div style="font-weight:bold;margin:14px 0 4px">주별 근무시간 · 음영 규칙</div>'+
+    '<div style="color:var(--sub);font-size:12px;margin-bottom:6px">비고에 아래 문구가 들어 있는 날은 1주·4주 표의 그 칸에 색을 입힙니다. (숫자는 그대로, 띄어쓰기는 무시, 위에 있는 줄이 우선)</div>'+
+    '<div id="st-rules"></div>'+
+    '<div style="margin-top:6px"><button id="st-add" type="button">줄 추가</button></div>'+
+    '<div style="color:var(--sub);font-size:12px;margin-top:10px">※ 이 PC에만 저장됩니다. 다른 PC·다른 사람은 각자 설정해야 합니다.</div>';
+  var inp = box.querySelector("#st-base"), msg = box.querySelector("#st-msg"), list = box.querySelector("#st-rules");
   inp.value = wkBaseStr();
+  function addRule(t, c){
+    var row = document.createElement("div"); row.className = "st-rule"; row.style.cssText = "display:flex;gap:6px;align-items:center;margin-bottom:4px";
+    var ti = document.createElement("input"); ti.type = "text"; ti.placeholder = "비고에 들어갈 문구"; ti.value = t||""; ti.style.cssText = "flex:1;min-width:160px";
+    var sel = document.createElement("select");
+    Object.keys(WK_COLORS).forEach(function(k){ var o = document.createElement("option"); o.value = k; o.textContent = k; sel.appendChild(o); });
+    sel.value = c||"노랑";
+    var sw = document.createElement("span"); sw.style.cssText = "display:inline-block;width:22px;height:22px;border:1px solid #c3c9d4;border-radius:3px";
+    function paint(){ sw.style.background = WK_COLORS[sel.value]; }
+    sel.onchange = paint; paint();
+    var del = document.createElement("button"); del.type = "button"; del.textContent = "삭제"; del.onclick = function(){ list.removeChild(row); };
+    row.appendChild(ti); row.appendChild(sel); row.appendChild(sw); row.appendChild(del); list.appendChild(row);
+  }
+  wkShadeRules().forEach(function(r){ addRule(r.t, r.c); });
+  box.querySelector("#st-add").onclick = function(){ addRule("", "노랑"); };
+  function collect(){
+    return Array.prototype.map.call(list.querySelectorAll(".st-rule"), function(r){ return {t:r.querySelector("input").value.trim(), c:r.querySelector("select").value}; }).filter(function(x){ return x.t; });
+  }
   function check(){
     var v = inp.value;
     if(!wkBaseValid(v)){ msg.style.color = "#b91c1c"; msg.textContent = "날짜를 입력하십시오."; return false; }
@@ -1931,12 +1968,13 @@ async function openSettings(){
     return true;
   }
   inp.oninput = check; inp.onchange = check; check();
-  var r = await modal({text:"설정", body:box, buttons:[{label:"닫기",value:false},{label:"기본값으로 되돌리기",value:"reset"},{label:"저장",value:"save",primary:true}], cancelValue:false,
+  var r = await modal({text:"설정", body:box, wide:true, buttons:[{label:"닫기",value:false},{label:"기본값으로 되돌리기",value:"reset"},{label:"저장",value:"save",primary:true}], cancelValue:false,
     beforeClose:function(v){ return v!=="save" || check(); }});
-  if(r==="save"){ await saveCfg({wk_base: inp.value}); }
-  else if(r==="reset"){ await saveCfg({wk_base: ""}); }
+  if(r==="save"){ await saveCfg({wk_base: inp.value, wk_shade: collect()}); }
+  else if(r==="reset"){ await saveCfg({wk_base: "", wk_shade: null}); }
   else return;
-  wkBaseHint(); wkInfo();
+  wkBaseHint();
+  if(W.loaded) wkDraw(); else wkInfo();
 }
 function wkStart(v){ return W.mode===4 ? wkBlock(v) : wkMonday(v); }
 function wkDays(start, n){
@@ -2109,12 +2147,13 @@ function wkDraw(){
       else {
         var m = wkDayMin(p, d), rows = p.days[d]||[];
         var note = rows.some(function(r){ return String(r.note_raw||"").trim()!==""; });
+        var sh = wkShadeFor(rows), sty = sh ? ' style="background:'+WK_COLORS[sh.c]+'" title="비고에 \''+esc(sh.t)+'\' 포함"' : "";
         if(m===null){
           if(!rows.length && !note) cells.push('<td class="'+c+'none">-</td>');
-          else cells.push('<td class="'+c+'wc none" data-k="'+esc(k)+'" data-d="'+d+'">-'+(note?'<span class="dot">•</span>':"")+'</td>');
+          else cells.push('<td class="'+c+'wc none" data-k="'+esc(k)+'" data-d="'+d+'"'+sty+'>-'+(note?'<span class="dot">•</span>':"")+'</td>');
         } else {
           tot += m; any = true; wsum += m; wany = true;
-          cells.push('<td class="'+c+'wc" data-k="'+esc(k)+'" data-d="'+d+'">'+esc(minutesToHoursStr(m))+(note?'<span class="dot">•</span>':"")+'</td>');
+          cells.push('<td class="'+c+'wc" data-k="'+esc(k)+'" data-d="'+d+'"'+sty+'>'+esc(minutesToHoursStr(m))+(note?'<span class="dot">•</span>':"")+'</td>');
         }
       }
       if(four && i%7===6){
