@@ -73,6 +73,11 @@ table.tier th.bar{background:#d9d9d9;font-size:13px;height:22px}
 table.tier th.hd{background:#ececec;font-size:11px;height:19px}
 table.tier tr.dr td{height:46px}
 table.tier td.first,table.tier th.first{border-left:2px solid #111}
+table.lvbox{margin-top:-4px}
+table.lvbox th.lvh{width:6.5%;height:auto;padding:4px 3px}
+table.lvbox td.lvl{text-align:left;padding:4px 10px;font-size:12px;line-height:1.7}
+table.lvbox .lvi{display:inline-block;margin-right:14px;white-space:nowrap}
+table.lvbox .lvi b{font-size:13px}
 td.nm{font-weight:bold;font-size:14px;position:relative}
 td.nm.sel{background:#bfdbfe}
 td.nm.over-slot{border:1px dashed #93c5fd;background:#eff6ff;color:#64748b;font-size:11px;font-weight:normal}
@@ -388,8 +393,26 @@ async function raw(method, path, params, body, auth){
   catch(e){ throw new ApiError("프로그램(프록시)에 연결할 수 없습니다. 창을 닫고 다시 실행해 주십시오."); }
   return resp;
 }
+/* 로그인 토큰이 만료되면(401) 화면 메모리에 있는 사번·비밀번호로 한 번 다시 로그인하고 같은 요청을 다시 보낸다 (비밀번호는 파일/저장소에 쓰지 않음) */
 async function api(method, path, params, body, auth){
+  var used = S.token;
   var resp = await raw(method, path, params, body, auth);
+  if(resp.status===401 && auth!==false && S.creds && S.token){
+    try{
+      if(S.token===used){
+        if(!api._rp){
+          api._rp = (async function(){
+            var lj = await (await raw("POST","/api/auth/login",null,{emp_no:S.creds.emp,password:S.creds.pw},false)).json();
+            if(lj && lj.data && lj.data.token){ S.token = lj.data.token; return true; }
+            return false;
+          })();
+          api._rp.then(function(){ api._rp = null; }, function(){ api._rp = null; });
+        }
+        await api._rp;
+      }
+      if(S.token!==used) resp = await raw(method, path, params, body, auth);
+    }catch(e){}
+  }
   var j;
   try{ j = await resp.json(); } catch(e){ throw new ApiError("서버 응답을 해석할 수 없습니다 (HTTP "+resp.status+")."); }
   if(resp.status===401) throw new ApiError("로그인이 만료되었거나 사번/비밀번호가 올바르지 않습니다.");
@@ -517,7 +540,7 @@ async function doLogin(){
     var j = await api("POST","/api/auth/login",null,{emp_no:emp,password:pw},false);
     var d = j.data||{};
     if(!d.token||!d.user) throw new ApiError("로그인 응답 형식이 올바르지 않습니다.");
-    S.token = d.token; S.user = d.user;
+    S.token = d.token; S.user = d.user; S.creds = {emp:emp, pw:pw};
     saveCfg({remember_emp_no:$("lg-remember").checked, saved_emp_no:$("lg-remember").checked?emp:""});
     try{
       var u = await api("GET","/api/system/users/"+S.user.id);
@@ -548,7 +571,7 @@ function enterMain(){
   loadRequests();
 }
 function logout(){
-  S.token=null; S.user=null; S.report=null; S.pending={}; S.seat={editing:false,work:null,pool:null}; $("rp-seat").textContent="자리 편집"; $("rp-seat").classList.remove("primary"); $("rp-seatmsg").textContent="";
+  S.token=null; S.creds=null; S.user=null; S.report=null; S.pending={}; S.seat={editing:false,work:null,pool:null}; $("rp-seat").textContent="자리 편집"; $("rp-seat").classList.remove("primary"); $("rp-seatmsg").textContent="";
   $("main").hidden = true; $("login").hidden = false;
   $("lg-pw").focus();
 }
@@ -690,7 +713,8 @@ function markBeaconGaps(rows, workDate){
   });
   return n;
 }
-function sheetEntry(data, workDate, deptId, positions){
+function sheetEntry(data, workDate, deptId, positions, leaves){
+  leaves = leaves||[];
   var buckets = bucketRows(data);
   var part = ((S.layouts.parts||{})[String(deptId)])||{};
   var confirmed = !!part.confirmed;
@@ -714,7 +738,21 @@ function sheetEntry(data, workDate, deptId, positions){
     un = buckets["미분류"].slice();
   }
   blocks["미배치"] = {ids:un.map(rowKey), rows:un, n:un.length};
-  return {title:data.department_name||"", date:workDate, blocks:blocks, approvals:approvalBoxes(data, positions), lateCount:lateCount, confirmed:confirmed, all:all};
+  var lkeys = {}; leaves.forEach(function(l){ if(l.key) lkeys[l.key]=1; });
+  return {title:data.department_name||"", date:workDate, blocks:blocks, approvals:approvalBoxes(data, positions), lateCount:lateCount, confirmed:confirmed, all:all, leaves:leaves, leaveKeys:lkeys};
+}
+/* 보기용 블록: 자리 편집이 아닐 때는 승인된 휴가자를 '미배치'에서 빼고 맨 아래 휴가 칸에만 보여준다 (자리 편집 중에는 그대로 둬서 자리를 줄 수 있게 함) */
+function sheetView(s, edit){
+  if(edit || !s.leaveKeys) return s.blocks;
+  var v = Object.assign({}, s.blocks), un = s.blocks["미배치"];
+  var rows = un.rows.filter(function(r){ return r && !s.leaveKeys[rowKey(r)]; });
+  v["미배치"] = {ids:rows.map(rowKey), rows:rows, n:rows.length};
+  return v;
+}
+function leaveBoxHtml(leaves){
+  if(!leaves || !leaves.length) return "";
+  return '<table class="tier lvbox"><tr><th class="bar first lvh">휴가</th><td class="lvl">'+
+    leaves.map(function(l){ return '<span class="lvi"><b>'+esc(l.name)+'</b> '+esc(l.kind)+'</span>'; }).join("")+'</td></tr></table>';
 }
 function sheetTiers(blocks, edit){
   var t = [];
@@ -748,6 +786,27 @@ async function loadPositions(ids){
   }));
   return out;
 }
+async function loadDayLeaves(date, opt){
+  var p = date.split("-"), dt = new Date(+p[0], +p[1]-1, +p[2]), tm = new Date();
+  var st = ymd(new Date(dt.getFullYear(), dt.getMonth(), dt.getDate()-90));
+  var last = dt>tm? dt : tm, en = ymd(new Date(last.getFullYear(), last.getMonth(), last.getDate()+1));
+  var seen = {}, list = [], page = 1;
+  while(page<=20){
+    var j = await api("GET","/api/requests",{page:page,size:100,status:"APPROVED",request_type:"LEAVE_REQUEST",department_id:opt.department_id,include_descendants:String(opt.include_descendants!==false),start_date:st,end_date:en});
+    var data = j.data; if(data==null) data = Array.isArray(j)? j : [];
+    data.forEach(function(r){
+      if(String(r.work_date||"")!==date || seen[r.id] || statusLabel(r)!=="승인") return;
+      seen[r.id] = 1;
+      list.push({key:String(r.emp_no||"").trim(), name:r.employee_name||"", kind:(r.request_data||{}).leave_name||"휴가"});
+    });
+    if(!data.length || (j.total!=null && page*100>=j.total) || data.length<100) break;
+    page++;
+  }
+  var dup = {}, out = [];
+  list.forEach(function(l){ var k = l.key||l.name; if(dup[k]) return; dup[k]=1; out.push(l); });
+  out.sort(function(a,b){ return String(a.name).localeCompare(String(b.name)); });
+  return out;
+}
 async function loadReport(){
   var date = $("rp-date").value, opt = curScope();
   if(!date){ return; }
@@ -756,12 +815,15 @@ async function loadReport(){
     var j = await api("GET","/api/work-status/report",{work_date:date,department_id:opt.department_id,include_descendants:String(opt.include_descendants!==false)});
     var data = j.data||{};
     var positions = await loadPositions(outsiderIds(data));
+    var leaves = [], leaveFail = false;
+    try{ leaves = await loadDayLeaves(date, opt); }catch(e){ leaveFail = true; }
+    S.leaves = leaves;
     S.report = data; S.loadedDate = date; S.loadedOpt = opt; S.positions = positions;
-    S.sheet = sheetEntry(data, date, opt.department_id, positions);
+    S.sheet = sheetEntry(data, date, opt.department_id, positions, leaves);
     S.pending = {}; updatePendingUi();
     var total = S.sheet.all.length;
     $("rp-info").textContent = opt.label+" · 대상 "+total+"명";
-    $("rp-warn").textContent = S.sheet.lateCount? "✎ 부서장 확인 후 수정 "+S.sheet.lateCount+"건" : "";
+    $("rp-warn").textContent = (S.sheet.lateCount? "✎ 부서장 확인 후 수정 "+S.sheet.lateCount+"건" : "") + (leaveFail? " 휴가자 조회 실패" : "");
     drawSheet();
   }catch(e){
     $("sheet").innerHTML = '<div class="empty" style="color:var(--red)">조회에 실패했습니다.<br>'+esc(e.message||e)+'</div>';
@@ -819,21 +881,22 @@ function rowCells(r, blk, idx, mo){
 function drawSheet(){
   var s = S.sheet; if(!s){ return; }
   var h = ['<div class="sh-top"><div><div class="sh-title">'+esc(s.title)+' 근태 현황</div><div class="sh-date">'+esc(dateTitle(s.date))+'</div></div>'+approvalHtml(s.approvals)+'</div>'];
-  var seatEd = S.seat.editing;
-  sheetTiers(s.blocks, seatEd).forEach(function(t){
+  var seatEd = S.seat.editing, bl = sheetView(s, seatEd);
+  sheetTiers(bl, seatEd).forEach(function(t){
     var lb=t[1], rb=t[3];
-    var nl = lb? s.blocks[lb].n:0, nr = rb? s.blocks[rb].n:0, n = Math.max(nl,nr)+1;
+    var nl = lb? bl[lb].n:0, nr = rb? bl[rb].n:0, n = Math.max(nl,nr)+1;
     var x = '<table class="tier"><colgroup>'+[6.5,10.5,4,8.5,6.5,6.5,10.5,4,8.5,6.5].map(function(w){return '<col style="width:'+w+'%">';}).join("")+'</colgroup>';
     x += '<tr><th class="bar first" colspan="5">'+esc(t[0])+shiftBadge(s.date,lb)+'</th><th class="bar first" colspan="5">'+esc(t[2])+shiftBadge(s.date,rb)+'</th></tr>';
     var hd = ["성 명","근무시간","연장","내 용","서 명"];
     x += '<tr>'+hd.map(function(c,i){return '<th class="hd'+(i===0?" first":"")+'">'+c+'</th>';}).join("")+hd.map(function(c,i){return '<th class="hd'+(i===0?" first":"")+'">'+c+'</th>';}).join("")+'</tr>';
     for(var k=0;k<n;k++){
-      var lr = (lb && k<s.blocks[lb].rows.length && k<s.blocks[lb].n)? s.blocks[lb].rows[k] : null;
-      var rr = (rb && k<s.blocks[rb].rows.length && k<s.blocks[rb].n)? s.blocks[rb].rows[k] : null;
+      var lr = (lb && k<bl[lb].rows.length && k<bl[lb].n)? bl[lb].rows[k] : null;
+      var rr = (rb && k<bl[rb].rows.length && k<bl[rb].n)? bl[rb].rows[k] : null;
       x += '<tr class="dr">'+rowCells(lr,lb,k,seatEd?{edit:true,blk:lb}:null).replace('<td class="nm','<td class="first nm').replace('<td></td>','<td class="first"></td>')+rowCells(rr,rb,k,seatEd?{edit:true,blk:rb}:null).replace('<td class="nm','<td class="first nm').replace('<td></td>','<td class="first"></td>')+'</tr>';
     }
     h.push(x+'</table>');
   });
+  h.push(leaveBoxHtml(s.leaves));
   h.push('<div class="notes">'+SHEET_NOTES.map(function(t){return "<div>"+esc(t)+"</div>";}).join("")+'</div><div class="logo">신대양제지반월(주)</div>');
   $("sheet").innerHTML = h.join("");
   fitNotes();
@@ -988,7 +1051,7 @@ async function seatToggle(){
     try{ await raw("PUT","/local/layout",null,S.layouts,false); }catch(e){}
     S.seat = {editing:false, work:null, pool:null};
     seatSetUi(false);
-    S.sheet = sheetEntry(S.report, S.loadedDate, S.loadedOpt.department_id, S.positions);
+    S.sheet = sheetEntry(S.report, S.loadedDate, S.loadedOpt.department_id, S.positions, S.leaves);
     drawSheet();
   }
 }
@@ -1102,14 +1165,14 @@ async function openHelp(){
 
 /* ───────── PDF 저장 (프록시가 크롬/엣지로 변환해서 내려줌) ───────── */
 function sheetPayload(sh){
-  var blocks = {};
+  var blocks = {}, view = sheetView(sh, false);
   ALL_BLOCKS.forEach(function(b){
-    var src = sh.blocks[b];
+    var src = view[b];
     blocks[b] = {n:src.n, rows:src.rows.map(function(r){
       return r? {name:r.name,adj_start:r.adj_start,adj_end:r.adj_end,check_in:r.check_in,check_out:r.check_out,overtime:r.overtime,note_raw:r.note_raw||"",dept_confirm:r.dept_confirm} : null;
     })};
   });
-  return {title:sh.title, date:sh.date, blocks:blocks, approvals:sh.approvals};
+  return {title:sh.title, date:sh.date, blocks:blocks, approvals:sh.approvals, leaves:(sh.leaves||[]).map(function(l){ return {name:l.name,kind:l.kind}; })};
 }
 async function savePdf(){
   if(!S.sheet){ await tell("조회된 데이터가 없습니다."); return; }
