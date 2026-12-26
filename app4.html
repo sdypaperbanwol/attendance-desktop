@@ -272,7 +272,7 @@ table.lvt td.today .dn{font-weight:bold;color:#fff;background:#2563eb;border-rad
   </header>
   <div class="panes">
     <section class="pane" id="left">
-      <div class="tabs"><button id="tab-sheet" class="on">근태현황표</button><button id="tab-week">주간 근무</button></div>
+      <div class="tabs"><button id="tab-sheet" class="on">근태현황표</button><button id="tab-week">주별 근무시간</button></div>
       <div class="view" id="v-sheet">
       <div class="tool">
         <span class="lbl">조회일자</span><input type="date" id="rp-date">
@@ -315,7 +315,7 @@ table.lvt td.today .dn{font-weight:bold;color:#fff;background:#2563eb;border-rad
           <span class="grow"></span>
           <span id="wk-info" style="color:var(--sub)"></span>
         </div>
-        <div class="hint" id="wk-hint">※ 1주 = 기준일이 속한 월~일, 4주 = 기준일이 속한 4주 구간(2026-10-05부터 28일씩)입니다. 수정출근~수정퇴근 시간 차이를 단순 합산한 참고용 숫자이며 휴게시간은 빼지 않습니다. 칸을 누르면 시간·연장·비고가 보이고, 비고가 있는 칸에는 점(•)이 붙습니다. 4주 보기에서는 오른쪽 패널이 접힙니다.</div>
+        <div class="hint" id="wk-hint">※ 1주 = 기준일이 속한 월~일, 4주 = 기준일이 속한 4주 구간(2026-10-05부터 28일씩)입니다. 수정출근~수정퇴근 시간 차이를 단순 합산한 참고용 숫자이며 휴게시간은 빼지 않습니다. 칸을 누르면 시간·연장·비고가 보이고, 비고가 있는 칸에는 점(•)이 붙습니다.</div>
         <div class="wkwrap" id="wk-box"><div class="empty">'불러오기'를 누르면 조회합니다.</div></div>
       </div>
     </section>
@@ -614,7 +614,7 @@ async function doLogin(){
 
 function enterMain(){
   $("login").hidden = true; $("main").hidden = false;
-  $("ver").textContent = APP_VERSION + " · app4 " + "12/26 18:34";
+  $("ver").textContent = APP_VERSION + " · app4 " + "12/26 18:41";
   $("who").textContent = (S.user.department_name||"")+" · "+(S.user.name||"")+" "+(S.user.position||"");
   $("scopeChip").textContent = "조회 가능 부서 "+S.scope.options.length+"개";
   $("rp-confirm").disabled = !canConfirm();
@@ -1927,13 +1927,7 @@ function rcolSet(v, auto){
   var pn = document.querySelector(".panes"); if(pn) pn.classList.toggle("rcol", RCOL);
   var b = $("rcol-btn"); if(b){ b.textContent = RCOL ? "◀" : "▶"; b.title = RCOL ? "오른쪽 패널 펼치기" : "오른쪽 패널 접기"; }
 }
-/* 4주 보기가 열려 있는 동안만 자동으로 접고, 벗어나면 그 전 상태로 되돌림 */
-function wkSyncCol(){
-  var want = WKON && W.mode===4;
-  if(want===W.was) return;
-  W.was = want;
-  if(want){ W.prevCol = RCOL; rcolSet(true, true); } else { rcolSet(W.prevCol, true); }
-}
+function wkSyncCol(){}   /* 자동 접기 없음: 가운데 ◀/▶ 버튼을 누를 때만 접고 펼침 */
 function wkModeUi(){
   $("wk-m1").classList.toggle("on", W.mode===1); $("wk-m4").classList.toggle("on", W.mode===4);
   $("wk-prev").textContent = W.mode===4 ? "◀ 이전 4주" : "◀ 이전 주";
