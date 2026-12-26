@@ -289,8 +289,10 @@ table.lvt td.today .dn{font-weight:bold;color:#fff;background:#2563eb;border-rad
       <div class="tool">
         <button id="lv-prev">◀</button><b id="lv-title" style="min-width:110px;text-align:center;font-size:15px"></b><button id="lv-next">▶</button>
         <button id="lv-today">오늘</button>
+        <span class="sep"></span>
+        <label class="lbl" for="lv-view">보기</label><select id="lv-view"><option>내 관심 목록</option><option>현재 조회범위만</option></select>
         <span class="grow"></span>
-        <span class="lvlg"><i class="lvw"></i>대기 <i class="lvo"></i>승인</span>
+        <span class="lvlg"><i class="lvo"></i>휴가</span>
         <button id="lv-reload">새로고침</button>
       </div>
       <div class="hint" id="lv-hint"></div>
@@ -790,23 +792,13 @@ async function loadPositions(ids){
   return out;
 }
 async function loadDayLeaves(date, opt){
-  var p = date.split("-"), dt = new Date(+p[0], +p[1]-1, +p[2]), tm = new Date();
-  var st = ymd(new Date(dt.getFullYear(), dt.getMonth(), dt.getDate()-90));
-  var last = dt>tm? dt : tm, en = ymd(new Date(last.getFullYear(), last.getMonth(), last.getDate()+1));
-  var seen = {}, list = [], page = 1;
-  while(page<=20){
-    var j = await api("GET","/api/requests",{page:page,size:100,status:"APPROVED",request_type:"LEAVE_REQUEST",department_id:opt.department_id,include_descendants:String(opt.include_descendants!==false),start_date:st,end_date:en});
-    var data = j.data; if(data==null) data = Array.isArray(j)? j : [];
-    data.forEach(function(r){
-      if(String(r.work_date||"")!==date || seen[r.id] || statusLabel(r)!=="승인") return;
-      seen[r.id] = 1;
-      list.push({key:String(r.emp_no||"").trim(), name:r.employee_name||"", kind:(r.request_data||{}).leave_name||"휴가"});
-    });
-    if(!data.length || (j.total!=null && page*100>=j.total) || data.length<100) break;
-    page++;
-  }
+  var data = await fetchLeaves(opt, date, date);
   var dup = {}, out = [];
-  list.forEach(function(l){ var k = l.key||l.name; if(dup[k]) return; dup[k]=1; out.push(l); });
+  data.forEach(function(x){
+    if(String(x.leave_date||"").slice(0,10)!==date) return;
+    var key = String(x.emp_no||"").trim(), k = key||x.employee_name; if(dup[k]) return; dup[k] = 1;
+    out.push({key:key, name:x.employee_name||"", kind:x.leave_name||"휴가"});
+  });
   out.sort(function(a,b){ return String(a.name).localeCompare(String(b.name)); });
   return out;
 }
@@ -1355,13 +1347,13 @@ async function showRequestDetail(r){
   var why = r.reason||r.content; if(!why || why==="-") why = "-";
   var cell = function(k, v, span){ return '<th style="width:86px;text-align:left;vertical-align:top;padding:8px 10px;background:#f1f5f9;color:var(--sub);border:1px solid #e2e8f0;white-space:nowrap">'+esc(k)+'</th><td'+(span?' colspan="3"':'')+' style="padding:8px 10px;border:1px solid #e2e8f0;white-space:pre-wrap;word-break:break-all;text-align:left">'+esc(v)+'</td>'; };
   var rows = [
-    cell("유형", requestTypeLabel(r))+cell("상태", sl),
+    cell("유형", r._leave? "휴가" : requestTypeLabel(r))+cell("상태", sl),
     cell("요청자", who)+cell("대상일", r.work_date? (r.work_date+(dowOf(r.work_date)?" ("+dowOf(r.work_date)+")":"")) : "-"),
     cell("부서", r.department_path||r.department_name||"-", true),
     cell("내용", requestContent(r), true),
     cell("사유", why, true),
     cell("처리자", r.processed_by_name||"-")+cell("처리 일시", ts(pick(["processed_at","approved_at","reviewed_at","handled_at","updated_at"]))),
-    cell("요청 일시", ts(r.created_at||r.requested_at), true)];
+    cell(r._leave? "등록 일시" : "요청 일시", ts(r.created_at||r.requested_at), true)];
   if(sl==="거절" && r.reject_reason) rows.push(cell("거절 사유", r.reject_reason, true));
   var box = document.createElement("div");
   box.innerHTML = '<table style="border-collapse:collapse;width:100%;font-size:13px;table-layout:auto">'+rows.map(function(x){ return '<tr>'+x+'</tr>'; }).join("")+'</table>';
@@ -1372,7 +1364,7 @@ async function showRequestDetail(r){
     box.appendChild(hist);
   }
   var shown = true;
-  var p = modal({text:"요청 상세 #"+(r.id||""),body:box,xwide:true,buttons:[{label:"근태현황표에서 보기",value:"jump"},{label:"닫기",value:true,primary:true}],cancelValue:true});
+  var p = modal({text:r._leave? "휴가 상세" : "요청 상세 #"+(r.id||""),body:box,xwide:true,buttons:[{label:"근태현황표에서 보기",value:"jump"},{label:"닫기",value:true,primary:true}],cancelValue:true});
   if(hist) loadAttendanceHistory(r, d0.attendance_id, hist, function(){ return shown; });
   var res = await p; shown = false;
   if(res==="jump") jumpTo(r);
@@ -1714,54 +1706,78 @@ async function leaveMaster(label){
 }
 
 
-/* ───────── 휴가 달력 (대기·승인만, 읽기 전용) ───────── */
-var LV = {year:new Date().getFullYear(), month:new Date().getMonth()+1, rows:[], key:null, sel:null, tok:0};
-function lvScopeKey(){ var o = curScope(); return String(o.department_id)+"|"+String(o.include_descendants!==false); }
+/* ───────── 휴가 달력 (승인된 휴가만, 휴가 날짜 기준 /api/leaves, 읽기 전용) ───────── */
+var LV = {year:new Date().getFullYear(), month:new Date().getMonth()+1, rows:[], key:null, sel:null, tok:0, view:"내 관심 목록"};
+function lvSources(){
+  if(LV.view==="내 관심 목록"){ var s = interestSources(); if(s.length) return {list:s, interest:true}; }
+  var o = curScope(); return {list:[{opt:o, all:true, emps:{}}], interest:false};
+}
+function lvKey(){
+  var src = lvSources();
+  var sig = src.list.map(function(x){ return sourceKey(x.opt.department_id, x.opt.include_descendants)+(x.all?"*":"")+Object.keys(x.emps).sort().join(","); }).join(";");
+  return (src.interest?"I:":"C:")+sig+"|"+LV.year+"-"+LV.month;
+}
+/* /api/leaves 한 건 → 요청 상세/달력이 쓰는 모양으로 */
+function leaveNorm(x, opt){
+  return {id:"L"+x.id, leave_id:x.id, request_id:x.request_id, request_type:"LEAVE_REQUEST", status:"APPROVED", work_date:String(x.leave_date||"").slice(0,10),
+    emp_no:x.emp_no, employee_name:x.employee_name, employee_position:x.employee_position, department_name:x.department_name, department_path:x.department_path,
+    reason:x.request_reason||"", processed_by_name:x.request_approver_name||x.created_by_name||"", processed_at:x.request_approved_at||x.created_at,
+    created_at:x.created_at, request_data:{leave_name:x.leave_name||"휴가", leave_code:x.leave_code}, _leave:true, _src:opt};
+}
+async function fetchLeaves(opt, st, en){
+  var all = [], page = 1;
+  while(page<=20){
+    var j = await api("GET","/api/leaves",{start_date:st,end_date:en,page:page,size:100,department_id:opt.department_id,include_descendants:String(opt.include_descendants!==false)});
+    var data = j.data; if(data==null) data = Array.isArray(j)? j : [];
+    all = all.concat(data);
+    if(!data.length || (j.total!=null && all.length>=j.total) || data.length<100) break;
+    page++;
+  }
+  return all.filter(function(x){ return !x.status || String(x.status).toUpperCase()==="APPROVED"; });
+}
 async function lvLoad(){
-  var o = curScope(), key = lvScopeKey()+"|"+LV.year+"-"+LV.month, tok = ++LV.tok;
-  var first = new Date(LV.year, LV.month-1, 1);
-  var st = ymd(new Date(first.getFullYear(), first.getMonth(), first.getDate()-90));
-  var tm = new Date(); var en = ymd(new Date(tm.getFullYear(), tm.getMonth(), tm.getDate()+1));
+  var key = lvKey(), tok = ++LV.tok, src = lvSources();
+  var st = LV.year+"-"+pad2(LV.month)+"-01", en = LV.year+"-"+pad2(LV.month)+"-"+pad2(new Date(LV.year, LV.month, 0).getDate());
   var prefix = LV.year+"-"+pad2(LV.month);
-  $("lv-box").innerHTML = '<div class="empty">휴가 요청을 불러오는 중...</div>'; $("lv-day").innerHTML = "";
+  $("lv-box").innerHTML = '<div class="empty">휴가를 불러오는 중...</div>'; $("lv-day").innerHTML = "";
   try{
-    var seen = {}, rows = [];
-    var sts = ["PENDING","APPROVED"];
-    for(var si=0; si<sts.length; si++){
-      var page = 1;
-      while(page<=20){
-        var j = await api("GET","/api/requests",{page:page,size:100,status:sts[si],request_type:"LEAVE_REQUEST",department_id:o.department_id,include_descendants:String(o.include_descendants!==false),start_date:st,end_date:en});
-        var data = j.data; if(data==null) data = Array.isArray(j)? j : [];
-        data.forEach(function(r){
-          var wd = String(r.work_date||"");
-          if(wd.indexOf(prefix)!==0 || seen[r.id]) return;
-          var sl = statusLabel(r); if(sl!=="대기" && sl!=="승인") return;
-          seen[r.id] = 1; rows.push(r);
+    var seen = {}, rows = [], errors = [];
+    for(var i=0;i<src.list.length;i++){
+      var sc = src.list[i];
+      try{
+        var d = await fetchLeaves(sc.opt, st, en);
+        d.forEach(function(x){
+          if(String(x.leave_date||"").indexOf(prefix)!==0 || seen[x.id]) return;
+          if(!sc.all && !sc.emps[String(x.emp_no||"")]) return;
+          seen[x.id] = 1; rows.push(leaveNorm(x, sc.opt));
         });
-        if(!data.length || (j.total!=null && page*100>=j.total) || data.length<100) break;
-        page++;
-      }
+      }catch(e){ errors.push((sc.opt.label||"")+": "+(e.message||e)); }
     }
+    if(errors.length===src.list.length) throw new Error(errors.slice(0,3).join("; "));
     if(tok!==LV.tok) return;
-    LV.rows = rows; LV.key = key;
-    $("lv-hint").textContent = (o.label||"")+" · 대기·승인 "+rows.length+"건 · 날짜를 누르면 목록이 나옵니다.";
-    $("lv-hint").classList.remove("warn");
+    LV.rows = rows; LV.key = errors.length? null : key;
+    var info = "";
+    if(src.interest){
+      var nf = src.list.filter(function(x){return x.all;}).length, ne = masterList().length, p = [];
+      if(nf) p.push("★ 범위 "+nf+"곳"); if(ne) p.push("마스터 "+ne+"명"); info = p.join(" · ");
+    } else info = (LV.view==="내 관심 목록"? "(관심 목록이 비어 있어 "+(curScope().label||"")+")" : (curScope().label||""));
+    $("lv-hint").textContent = info+" · 휴가 "+rows.length+"건"+(errors.length? " · ⚠ 조회 실패한 범위 "+errors.length+"곳 (나머지만 표시)" : " · 날짜를 누르면 목록이 나옵니다.");
+    $("lv-hint").classList.toggle("warn", !!errors.length);
     var td = new Date(); LV.sel = (td.getFullYear()===LV.year && td.getMonth()+1===LV.month) ? ymd(td) : null;
     lvRender();
   }catch(e){
     if(tok!==LV.tok) return;
     LV.key = null; $("lv-box").innerHTML = '<div class="empty">조회에 실패했습니다. '+esc(e.message||String(e))+'</div>';
-    $("lv-hint").textContent = ""; 
+    $("lv-hint").textContent = "";
   }
 }
 function lvEnter(){
-  var key = lvScopeKey()+"|"+LV.year+"-"+LV.month;
-  if(LV.key===key){ lvRender(); } else lvLoad();
+  if(LV.key===lvKey()){ lvRender(); } else lvLoad();
 }
 function lvByDate(){
   var m = {};
   LV.rows.forEach(function(r){ (m[r.work_date] = m[r.work_date] || []).push(r); });
-  Object.keys(m).forEach(function(k){ m[k].sort(function(a,b){ var x = statusLabel(a)==="대기"?0:1, y = statusLabel(b)==="대기"?0:1; return x!==y? x-y : String(a.employee_name||"").localeCompare(String(b.employee_name||"")); }); });
+  Object.keys(m).forEach(function(k){ m[k].sort(function(a,b){ return String(a.employee_name||"").localeCompare(String(b.employee_name||"")); }); });
   return m;
 }
 function lvRender(){
@@ -1773,13 +1789,11 @@ function lvRender(){
   for(var i=0;i<lead;i++){ h += '<td class="other"></td>'; cellN++; }
   for(var d=1; d<=dim; d++){
     var ds = LV.year+"-"+pad2(LV.month)+"-"+pad2(d), list = by[ds] || [], dow = (lead+d-1)%7;
-    var w = list.filter(function(r){ return statusLabel(r)==="대기"; }).length, o = list.length-w;
     var cls = (dow===0?"sun ":"")+(dow===6?"sat ":"")+(ds===todayS?"today ":"")+(LV.sel===ds?"sel":"");
     h += '<td class="'+cls+'" data-d="'+ds+'"><span class="dn">'+d+'</span>';
-    list.slice(0,3).forEach(function(r){ h += '<span class="lvn '+(statusLabel(r)==="대기"?"w":"o")+'" data-id="'+esc(r.id)+'">'+esc(r.employee_name||"-")+'</span>'; });
+    list.slice(0,3).forEach(function(r){ h += '<span class="lvn o" data-id="'+esc(r.id)+'">'+esc(r.employee_name||"-")+'</span>'; });
     if(list.length>3) h += '<span class="lvn" style="color:var(--sub)">외 '+(list.length-3)+'명</span>';
-    if(w) h += '<span class="lvc w">대기 '+w+'</span>';
-    if(o) h += '<span class="lvc o">승인 '+o+'</span>';
+    if(list.length) h += '<span class="lvc o">휴가 '+list.length+'</span>';
     h += '</td>';
     cellN++;
     if(cellN%7===0 && d<dim) h += '</tr><tr>';
@@ -1794,11 +1808,11 @@ function lvDay(){
   var list = lvByDate()[LV.sel] || [];
   var dw = dowOf(LV.sel);
   var h = '<h4>'+esc(LV.sel)+(dw?" ("+esc(dw)+")":"")+' · '+list.length+'명</h4>';
-  if(!list.length) h += '<div style="color:var(--sub);font-size:12px">이 날 대기·승인된 휴가가 없습니다.</div>';
+  if(!list.length) h += '<div style="color:var(--sub);font-size:12px">이 날 휴가자가 없습니다.</div>';
   list.forEach(function(r){
-    var sl = statusLabel(r), d = reqData(r)||{};
+    var d = reqData(r)||{};
     h += '<div class="it" data-id="'+esc(r.id)+'"><span><span class="nm">'+esc(r.employee_name||"-")+'</span> <span class="sb">'+esc(r.department_name||"")+'</span></span>'+
-         '<span><span class="'+(sl==="대기"?"st-w":"st-o")+'">'+sl+'</span> <span class="sb">'+esc(d.leave_name||"")+'</span></span></div>';
+         '<span><span class="st-o">'+esc(d.leave_name||"휴가")+'</span></span></div>';
   });
   box.innerHTML = h;
 }
@@ -1817,6 +1831,7 @@ function lvShift(k){ LV.month += k; if(LV.month<1){ LV.month = 12; LV.year--; } 
 $("lv-prev").onclick = function(){ lvShift(-1); };
 $("lv-next").onclick = function(){ lvShift(1); };
 $("lv-today").onclick = function(){ var n = new Date(); LV.year = n.getFullYear(); LV.month = n.getMonth()+1; lvLoad(); };
+$("lv-view").onchange = function(){ LV.view = this.value; lvLoad(); };
 $("lv-reload").onclick = function(){ lvLoad(); };
 $("tab-leave").onclick = function(){ showRight("leave"); };
 
