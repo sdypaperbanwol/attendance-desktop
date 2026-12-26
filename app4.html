@@ -784,7 +784,7 @@ function sheetView(s, edit){
   return v;
 }
 function leaveBoxHtml(leaves){
-  if(!leaves || !leaves.length) return "";
+  leaves = leaves||[];
   return '<table class="tier lvbox"><tr><th class="bar first lvh">휴가</th><td class="lvl">'+
     leaves.map(function(l){ return '<span class="lvi"><b>'+esc(l.name)+'</b> '+esc(l.kind)+'</span>'; }).join("")+'</td></tr></table>';
 }
