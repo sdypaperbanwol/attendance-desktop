@@ -622,7 +622,7 @@ async function doLogin(){
 
 function enterMain(){
   $("login").hidden = true; $("main").hidden = false;
-  $("ver").textContent = APP_VERSION + " · app4 " + "12/26 19:39";
+  $("ver").textContent = APP_VERSION + " · app4 " + "12/26 20:01";
   $("who").textContent = (S.user.department_name||"")+" · "+(S.user.name||"")+" "+(S.user.position||"");
   $("scopeChip").textContent = "조회 가능 부서 "+S.scope.options.length+"개";
   $("rp-confirm").disabled = !canConfirm();
@@ -1935,7 +1935,10 @@ function wkShadeFor(rows){
   var rules = wkShadeRules(); if(!rules.length || !rows || !rows.length) return null;
   var txt = wkNoSp(rows.map(function(r){ return r.note_raw||""; }).join(" "));
   if(!txt) return null;
-  for(var i=0;i<rules.length;i++){ if(txt.indexOf(wkNoSp(rules[i].t))>=0) return rules[i]; }
+  for(var i=0;i<rules.length;i++){
+    var terms = String(rules[i].t).split(/[,，]/).map(wkNoSp).filter(function(x){ return x; });   /* 쉼표로 나눈 것 중 하나라도 들어 있으면 해당 */
+    for(var j=0;j<terms.length;j++){ if(txt.indexOf(terms[j])>=0) return rules[i]; }
+  }
   return null;
 }
 async function openSettings(){
@@ -1944,7 +1947,7 @@ async function openSettings(){
     '<div style="display:flex;gap:10px;align-items:center"><input type="date" id="st-base"><span style="color:var(--sub)">기본값 '+WK_BASE_DEFAULT+'</span></div>'+
     '<div id="st-msg" style="margin-top:8px;font-size:12px;min-height:34px"></div>'+
     '<div style="font-weight:bold;margin:14px 0 4px">주별 근무시간 · 음영 규칙</div>'+
-    '<div style="color:var(--sub);font-size:12px;margin-bottom:6px">비고에 아래 문구가 들어 있는 날은 1주·4주 표의 그 칸에 색을 입힙니다. (숫자는 그대로, 띄어쓰기는 무시, 위에 있는 줄이 우선)</div>'+
+    '<div style="color:var(--sub);font-size:12px;margin-bottom:6px">비고에 아래 문구가 들어 있는 날은 1주·4주 표의 그 칸에 색을 입힙니다. (숫자는 그대로, 띄어쓰기는 무시, 글자 일부만 들어 있어도 해당, 쉼표(,)로 여러 개를 쓰면 하나라도 있으면 해당, 위에 있는 줄이 우선)</div>'+
     '<div id="st-rules"></div>'+
     '<div style="margin-top:6px"><button id="st-add" type="button">줄 추가</button></div>'+
     '<div style="color:var(--sub);font-size:12px;margin-top:10px">※ 이 PC에만 저장됩니다. 다른 PC·다른 사람은 각자 설정해야 합니다.</div>';
