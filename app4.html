@@ -1936,35 +1936,36 @@ async function wkLoad(force){
     }, function(e){ return {date:date, err:e.message||String(e)}; });
   }));
   if(my!==W.serial) return;
-  var people = {}, fails = 0, failDays = {};
+  var people = {}, fails = 0, failDays = {}, seq = [];
   results.forEach(function(res){
     if(res.err){ fails++; failDays[res.date] = 1; return; }
     res.rows.forEach(function(r){
       var k = rowKey(r), p = people[k];
-      if(!p){ p = people[k] = {key:k, name:r.name, bucket:r.bucket, days:{}}; }
+      if(!p){ p = people[k] = {key:k, name:r.name, bucket:r.bucket, days:{}}; seq.push(k); }
       p.bucket = r.bucket; p.name = r.name || p.name;
       (p.days[res.date] = p.days[res.date]||[]).push(r);
     });
   });
   var order = ["주간","A","B","C","D","미분류"];
   var list = Object.keys(people).map(function(k){ return people[k]; });
-  var part = ((S.layouts.parts||{})[W.dept])||{};
-  if(part.confirmed){
-    /* 왼쪽 근태현황표에서 확정한 자리 순서를 그대로 따른다. 배치에 없는 사람은 맨 아래 '미배치' */
-    var saved = part.blocks||{}, placed = {}, out = [];
-    SHEET_BLOCKS.forEach(function(b){
-      (saved[b]||[]).forEach(function(i){
-        var k = i? String(i) : "";
-        if(k && people[k] && !placed[k]){ placed[k] = 1; people[k].bucket = b; out.push(people[k]); }
-      });
-    });
-    var rest = list.filter(function(p){ return !placed[p.key]; });
-    rest.sort(function(a,b){ return String(a.name).localeCompare(String(b.name)); });
-    rest.forEach(function(p){ p.bucket = "미배치"; });
-    list = out.concat(rest);
-  } else {
-    list.sort(function(a,b){ var x = order.indexOf(a.bucket), y = order.indexOf(b.bucket); if(x!==y) return x-y; return String(a.name).localeCompare(String(b.name)); });
+  var placed = {}, out = [], sh = S.sheet, lo = S.loadedOpt;
+  function put(i, bk){ var k = i? String(i) : ""; if(k && people[k] && !placed[k]){ placed[k] = 1; people[k].bucket = bk; out.push(people[k]); } }
+  var part = ((S.layouts.parts||{})[W.dept])||{}, confirmed = false;
+  if(sh && lo && wkScopeKey(lo)===sk){
+    /* 왼쪽 근태현황표에 지금 떠 있는 배치(확정이든 아니든)를 그대로 따른다 */
+    confirmed = !!sh.confirmed;
+    SHEET_BLOCKS.concat(["미배치"]).forEach(function(bk){ ((sh.blocks[bk]||{}).ids||[]).forEach(function(i){ put(i, bk); }); });
+  } else if(part.confirmed){
+    confirmed = true;
+    SHEET_BLOCKS.forEach(function(bk){ ((part.blocks||{})[bk]||[]).forEach(function(i){ put(i, bk); }); });
   }
+  var rest = list.filter(function(p){ return !placed[p.key]; });
+  rest.sort(function(a,b){
+    var x = order.indexOf(a.bucket), y = order.indexOf(b.bucket); if(x!==y) return x-y;
+    return seq.indexOf(a.key) - seq.indexOf(b.key);   /* 서버가 준 순서(왼쪽 표와 같은 순서) */
+  });
+  if(confirmed) rest.forEach(function(p){ p.bucket = "미배치"; });
+  list = out.concat(rest);
   W.people = people; W.order = list.map(function(p){ return p.key; }); W.fails = fails; W.failDays = failDays; W.loaded = true;
   wkDraw();
 }
