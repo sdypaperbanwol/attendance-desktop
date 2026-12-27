@@ -1,6 +1,6 @@
 {
-  "build": 2,
+  "build": 3,
   "url": "https://raw.githubusercontent.com/sdypaperbanwol/attendance-desktop/main/apk/attendance.apk",
-  "sha256": "3291971feb3b2f66c94f7f747228ae0abd7e668a5e7b4368c7b6daf52b253361",
+  "sha256": "819395a0965357418387ebd971355d5af2e825bd40662b4f516b8b2b803e3aad",
   "note": "마스터키 제거"
 }
