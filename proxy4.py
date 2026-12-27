@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-반월 근태관리 (웹 버전, 주간 근무 시험판 app4) — 로컬 프록시 / 실행기
+반월 근태관리 (웹 버전, app4) — 로컬 프록시 / 실행기
 
 이 프로그램이 하는 일 (exe로 만들어 직원 PC마다 한 번만 배포):
   1) 켤 때마다 GitHub에서 최신 화면(app4.html)을 받아 둔다 (인터넷이 안 되면 마지막에 받은 것 사용)
@@ -30,7 +30,7 @@ import urllib.request
 import urllib.error
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-PROXY_VERSION = "4.0"
+PROXY_VERSION = "4.1"
 BASE_URL = "https://worksadmin.dygroup.co.kr"          # 근태 서버 (이 주소로만 전달한다)
 APP_URL = "https://raw.githubusercontent.com/sdypaperbanwol/attendance-desktop/main/app4.html"
 PORTS = list(range(8830, 8841))                         # 쓸 수 있는 포트 후보
@@ -905,7 +905,7 @@ def serve_prepare():
 
 _mutex_handle = [None]
 MUTEX_NAME = "Local\\banwol_attendance_proxy4"  # 일반/64/32 버전이 모두 같은 이름 = 서로 동시 실행 불가
-WINDOW_TITLE = "반월 근태관리 (주간 근무 시험판)"
+WINDOW_TITLE = "반월 근태관리"
 
 
 def bring_existing_to_front():
