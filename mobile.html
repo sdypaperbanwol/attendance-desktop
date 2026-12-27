@@ -399,7 +399,7 @@ header.top{padding:6px 10px}
 <script>
 "use strict";
 /* ───────── 상수 ───────── */
-var APP_VERSION = "mobile 1.1";
+var APP_VERSION = "mobile 1.2";
 var APP_NUM = 7;  // 원격 중지 스위치(minVersion) 비교용
 var SWITCH_URL = "https://raw.githubusercontent.com/sdypaperbanwol/attendance-switch/main/status.json";
 var GUIDES = {1:"https://sdypaperbanwol.github.io/material-form-banwol-/dyworks-guide.html", 2:"https://sdypaperbanwol.github.io/material-form-banwol-/banwol-attendance-guide.html"};
@@ -407,7 +407,10 @@ var MASTER_VAL = "__master__";
 var guideNo = 1;
 var BOSS_RANKS = ["부장","이사","상무","전무","부사장","사장","회장"];
 var EDIT_ROLES = ["MANAGER","DEPT_MANAGER","DEPT_VIEWER"];
-var APPROVE_ROLES = ["MANAGER","DEPT_MANAGER"];
+var APPROVE_ROLES = ["MANAGER","DEPT_MANAGER"];            /* 요청 승인·거절 */
+var CONFIRM_ROLES = ["MANAGER","DEPT_MANAGER","DEPT_VIEWER"];  /* 부서확인(부서보고자 포함) */
+var RANK_ORDER = ["사원","주임","대리","과장","차장","부장","이사","상무","전무","부사장","사장","회장"];
+var ROLE_CACHE = {};
 var USERS_ROOT_DEPT_ID = "6932";
 var BEACON_TOL = 20;
 var SHEET_BLOCKS = ["주간","A","B","C","D"];
@@ -611,7 +614,8 @@ function curScope(){
 
 /* ───────── 권한 ───────── */
 function canEdit(){ return EDIT_ROLES.indexOf(S.user.real_role)>=0 && allow().edit; }
-function canConfirm(){ return APPROVE_ROLES.indexOf(S.user.real_role)>=0 && allow().approve; }
+function canConfirm(){ return CONFIRM_ROLES.indexOf(S.user.real_role)>=0 && allow().approve; }
+function canApprove(){ return APPROVE_ROLES.indexOf(S.user.real_role)>=0 && allow().approve; }
 
 /* ───────── 로그인 ───────── */
 async function doLogin(){
@@ -721,17 +725,24 @@ function outsiderIds(data){
 }
 function coreRank(pos){ return String(pos||"").replace(/\(.*?\)/g,"").trim(); }
 function approvalBoxes(data, positions){
+  /* 담당=명단·부서보고자 / 부서장=부서관리자(직급 낮은 순으로 왼쪽, 제일 높은 사람이 부서장) / 가운데=그 외 */
   positions = positions||{};
-  var roster = rosterIds(data), seen={}, tam=[], mid=[], boss=null, bossRank=-1;
+  var roster = rosterIds(data), seen={}, tam=[], mid=[], mgr=[];
   confirmHistory(data).forEach(function(h){
     var i=h.confirmed_by, name=h.confirmed_by_name||"-", key = i!=null? String(i): name;
     if(seen[key]) return; seen[key]=1;
     if(roster[key]){ tam.push(name); return; }
-    var pos = positions[key]||"";
+    var pos = positions[key]||"", role = ROLE_CACHE[key]||"";
+    if(role==="DEPT_VIEWER"){ tam.push(name); return; }
+    if(role==="DEPT_MANAGER"){ mgr.push({name:name, rk:RANK_ORDER.indexOf(coreRank(pos)), n:mgr.length}); return; }
+    if(role){ mid.push(name); return; }
     if(pos.indexOf("(생산)")>=0){ tam.push(name); return; }
-    var core = coreRank(pos), rk = BOSS_RANKS.indexOf(core);
-    if(rk>=0){ if(rk>=bossRank){ boss=name; bossRank=rk; } } else mid.push(name);
+    if(BOSS_RANKS.indexOf(coreRank(pos))>=0){ mgr.push({name:name, rk:RANK_ORDER.indexOf(coreRank(pos)), n:mgr.length}); return; }
+    mid.push(name);
   });
+  mgr.sort(function(x,y){ return (x.rk-y.rk)||(x.n-y.n); });
+  var boss = mgr.length? mgr[mgr.length-1].name : null;
+  mgr.slice(0,-1).forEach(function(m){ mid.push(m.name); });
   return {tam:tam,mid:mid,boss:boss};
 }
 function bossConfirmStamp(data, positions){
@@ -740,8 +751,9 @@ function bossConfirmStamp(data, positions){
     var i=h.confirmed_by, key = i!=null? String(i):(h.confirmed_by_name||"-");
     if(roster[key]) return;
     var pos = positions[key]||"";
-    if(pos.indexOf("(생산)")>=0) return;
-    if(BOSS_RANKS.indexOf(coreRank(pos))<0) return;
+    var role = ROLE_CACHE[key]||"";
+    if(role){ if(role!=="DEPT_MANAGER" && role!=="MANAGER") return; }
+    else { if(pos.indexOf("(생산)")>=0) return; if(BOSS_RANKS.indexOf(coreRank(pos))<0) return; }
     var st = formatTimestampKST(h.confirmed_at);
     if(/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/.test(st) && st>best) best=st;
   });
@@ -865,8 +877,8 @@ async function guardedLoad(){
 async function loadPositions(ids){
   var out = {};
   await Promise.all(ids.map(async function(id){
-    if(S.posCache[id]!==undefined){ out[id]=S.posCache[id]; return; }
-    try{ var u = await api("GET","/api/system/users/"+id); var p = (u.data||{}).position||""; S.posCache[id]=p; out[id]=p; }
+    if(S.posCache[id]!==undefined && ROLE_CACHE[id]!==undefined){ out[id]=S.posCache[id]; return; }
+    try{ var u = await api("GET","/api/system/users/"+id); var p = (u.data||{}).position||""; ROLE_CACHE[id]=(u.data||{}).role||""; S.posCache[id]=p; out[id]=p; }
     catch(e){ out[id]=""; }
   }));
   return out;
@@ -1508,13 +1520,13 @@ function updateReqSel(){
   $("rq-jump").disabled = !r;
   if(!r){ $("rq-sel").textContent="선택된 요청 없음"; $("rq-approve").disabled=$("rq-reject").disabled=true; return; }
   var sl = statusLabel(r), tl = requestTypeLabel(r);
-  var pend = sl==="대기", can = pend && canConfirm();
-  $("rq-sel").textContent = "선택: "+(r.employee_name||r.name||"-")+" · "+(r.work_date||"-")+" · "+tl+" ["+sl+"]"+((pend&&!canConfirm())?" (승인 권한 없음)":"");
+  var pend = sl==="대기", can = pend && canApprove();
+  $("rq-sel").textContent = "선택: "+(r.employee_name||r.name||"-")+" · "+(r.work_date||"-")+" · "+tl+" ["+sl+"]"+((pend&&!canApprove())?" (승인 권한 없음)":"");
   $("rq-approve").disabled = $("rq-reject").disabled = !can;
 }
 async function approveReq(){
   var r = selReq(); if(!r) return;
-  if(!canConfirm()){ await tell("승인 권한이 없습니다."); return; }
+  if(!canApprove()){ await tell("승인 권한이 없습니다."); return; }
   if(statusLabel(r)!=="대기"){ await tell(statusLabel(r)==="취소"?"취소된 요청입니다.":"이미 처리된 요청입니다."); return; }
   if(!(await ask("선택한 요청을 승인하시겠습니까?"))) return;
   try{
@@ -1526,7 +1538,7 @@ async function approveReq(){
 }
 async function rejectReq(){
   var r = selReq(); if(!r) return;
-  if(!canConfirm()){ await tell("거절 권한이 없습니다."); return; }
+  if(!canApprove()){ await tell("거절 권한이 없습니다."); return; }
   if(statusLabel(r)!=="대기"){ await tell(statusLabel(r)==="취소"?"취소된 요청입니다.":"이미 처리된 요청입니다."); return; }
   var inp = document.createElement("input"); inp.type="text";
   var res = await modal({text:"거절 사유를 입력하십시오:",body:inp,buttons:[{label:"취소",value:false},{label:"거절",value:true,primary:true}],enterValue:true,cancelValue:false,
