@@ -62,7 +62,7 @@ jobs:
           sed -i "s/versionCode [0-9]*/versionCode $B/; s/versionName \"[^\"]*\"/versionName \"$B\"/" android/app/build.gradle
           grep -n "versionCode\|versionName" android/app/build.gradle
       - name: APK 빌드
-        working-directory: android
+        working-directory: apk-src/android
         run: ./gradlew assembleDebug
       - name: 서명 확인 (고정 키로 서명됐는지)
         run: |
