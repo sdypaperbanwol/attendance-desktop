@@ -381,6 +381,7 @@ header.top{padding:6px 10px}
 </nav>
 </div>
 
+<div id="apkup" class="ov" hidden><div class="ovb"><h2>앱 새 버전이 있습니다</h2><p id="apkup-m"></p><button class="primary" id="apkup-go">업데이트</button><button id="apkup-later">나중에</button></div></div>
 <div id="guard" class="ov" hidden><div class="ovb"><h2 id="guard-t"></h2><p id="guard-m"></p><button class="primary" id="guard-btn">다시 확인</button></div></div>
 <div id="act" class="ov" hidden><div class="ovb"><h2>마스터키 입력</h2><p>처음 한 번 마스터키를 입력해야 열립니다.<br>(이 폰·이 사번 기준, 로그아웃하면 다시 필요합니다)</p>
   <input type="password" id="act-in" inputmode="numeric" autocomplete="off"><div class="err" id="act-msg"></div>
@@ -2101,6 +2102,25 @@ async function guardCheck(){
 }
 $("guard-btn").onclick = function(){ boot(); };
 
+/* 앱(APK) 새 버전 알림 — 앱 껍데기가 window.__APK_BUILD 를 알려줄 때만 동작 (옛 앱·브라우저에서는 건너뜀) */
+var APK_VER_URL = "https://raw.githubusercontent.com/sdypaperbanwol/attendance-desktop/main/apk/apk-version.json";
+var APK_URL_PREFIX = "https://raw.githubusercontent.com/sdypaperbanwol/attendance-desktop/main/apk/";
+var apkUpAsked = false;
+async function checkApkUpdate(){
+  var cur = Number(window.__APK_BUILD);
+  if(!cur || apkUpAsked) return;
+  try{
+    var j = await getJson(APK_VER_URL);
+    var url = String(j && j.url || "");
+    if(!j || !(Number(j.build) > cur) || url.indexOf(APK_URL_PREFIX)!==0) return;
+    apkUpAsked = true;
+    $("apkup-m").textContent = "새 버전 "+j.build+"번이 있습니다. (현재 "+cur+"번)\n업데이트를 누르면 파일이 내려받아집니다. 받은 파일을 열어 설치해 주십시오."+(j.note?"\n\n"+j.note:"");
+    $("apkup-go").onclick = function(){ try{ window.open(url, "_blank"); }catch(e){ location.href = url; } };
+    $("apkup-later").onclick = function(){ $("apkup").hidden = true; };
+    $("apkup").hidden = false;
+  }catch(e){}
+}
+
 /* 마스터키: 로그인 후 한 번 */
 function isAct(){ var v = lsGet(K_ACT); return !!v && v===String(S.user&&S.user.emp_no||(S.creds&&S.creds.emp)||""); }
 function gateEnter(){
@@ -2120,7 +2140,7 @@ $("act-out").onclick = function(){ $("act").hidden = true; logout(); };
 function openSet(){
   var u = S.user||{};
   $("set-user").textContent = (u.name||"-")+" "+(u.position||"")+"\n"+(u.department_name||"-")+" · 사번 "+(u.emp_no||"-");
-  $("set-ver").textContent = "근태관리 앱 "+APP_VERSION;
+  $("set-ver").textContent = "근태관리 앱 "+APP_VERSION+(window.__APK_BUILD?" · APK "+window.__APK_BUILD:"");
   $("set-lock").hidden = false; $("set-opts").hidden = true; $("set-key").value=""; $("set-msg").textContent="";
   $("setdlg").hidden = false;
 }
@@ -2152,6 +2172,7 @@ async function boot(){
   $("lg-remember").checked = S.cfg.remember_emp_no!==false;
   $("lg-auto").checked = !!S.cfg.auto;
   if(!(await guardCheck())) return;
+  checkApkUpdate();
   if(S.cfg.auto && S.cfg.auto_emp && S.cfg.auto_pw){
     $("lg-emp").value = S.cfg.auto_emp; $("lg-pw").value = S.cfg.auto_pw; $("lg-auto").checked = true;
     doLogin();
