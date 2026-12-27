@@ -383,13 +383,9 @@ header.top{padding:6px 10px}
 
 <div id="apkup" class="ov" hidden><div class="ovb"><h2>앱 새 버전이 있습니다</h2><p id="apkup-m"></p><button class="primary" id="apkup-go">업데이트</button><button id="apkup-later">나중에</button></div></div>
 <div id="guard" class="ov" hidden><div class="ovb"><h2 id="guard-t"></h2><p id="guard-m"></p><button class="primary" id="guard-btn">다시 확인</button></div></div>
-<div id="act" class="ov" hidden><div class="ovb"><h2>마스터키 입력</h2><p>처음 한 번 마스터키를 입력해야 열립니다.<br>(이 폰·이 사번 기준, 로그아웃하면 다시 필요합니다)</p>
-  <input type="password" id="act-in" inputmode="numeric" autocomplete="off"><div class="err" id="act-msg"></div>
-  <button class="primary" id="act-ok">확인</button><button id="act-out">로그아웃</button></div></div>
 <div id="setdlg" class="ov" hidden><div class="ovb"><h2>설정</h2>
   <div id="set-user" style="white-space:pre-line;color:var(--sub);margin-bottom:10px"></div>
-  <div id="set-lock"><label>마스터키</label><input type="password" id="set-key" inputmode="numeric" autocomplete="off"><div class="err" id="set-msg"></div><button class="primary" id="set-unlock">잠금 해제</button></div>
-  <div id="set-opts" hidden>
+  <div id="set-opts">
     <label class="o"><input type="checkbox" id="set-auto"> 비밀번호 저장 (자동 로그인)</label>
     <label class="o"><input type="checkbox" id="set-edit"> 시간·연장·내용 수정 허용</label>
     <label class="o"><input type="checkbox" id="set-appr"> 부서확인·승인 허용</label>
@@ -406,7 +402,6 @@ header.top{padding:6px 10px}
 var APP_VERSION = "mobile 1.0";
 var APP_NUM = 7;  // 원격 중지 스위치(minVersion) 비교용
 var SWITCH_URL = "https://raw.githubusercontent.com/sdypaperbanwol/attendance-switch/main/status.json";
-var KEYHASH = 194154734;  // 마스터키 확인용(가벼운 잠금일 뿐 보안 장치는 아님)
 var GUIDES = {1:"https://sdypaperbanwol.github.io/material-form-banwol-/dyworks-guide.html", 2:"https://sdypaperbanwol.github.io/material-form-banwol-/banwol-attendance-guide.html"};
 var MASTER_VAL = "__master__";
 var guideNo = 1;
@@ -508,7 +503,7 @@ async function api(method, path, params, body, auth){
   if(resp.status>=400) throw new ApiError((j&&j.message)||("요청이 실패했습니다 (HTTP "+resp.status+")."));
   return j;
 }
-var K_CFG="bwCfg", K_LAY="bwLayout", K_ACT="bwAct", K_ALLOW="bwAllow", K_ZOOM="bwZoom";
+var K_CFG="bwCfg", K_LAY="bwLayout", K_ALLOW="bwAllow", K_ZOOM="bwZoom";
 function lsGet(k){ try{ return localStorage.getItem(k); }catch(e){ return null; } }
 function lsSet(k,v){ try{ localStorage.setItem(k,v); }catch(e){} }
 function lsDel(k){ try{ localStorage.removeItem(k); }catch(e){} }
@@ -519,7 +514,6 @@ async function saveCfg(patch){
   lsSet(K_CFG, JSON.stringify(S.cfg));
 }
 function saveLayouts(){ lsSet(K_LAY, JSON.stringify(S.layouts)); }
-function hashKey(t){ var x=5381; for(var i=0;i<t.length;i++) x=((x<<5)+x+t.charCodeAt(i))|0; return x; }
 function allow(){ var a = lsJson(K_ALLOW, {}); return {edit:a.edit!==false, approve:a.approve!==false}; }
 
 /* ───────── 값 변환 (py와 동일 규칙) ───────── */
@@ -641,7 +635,7 @@ async function doLogin(){
     S.scope = buildScope(S.user, tree);
     $("lg-pw").value = "";
     $("lg-err").textContent = "";
-    gateEnter();
+    enterMain();
   }catch(e){ $("lg-err").textContent = e.message||String(e); }
   finally{ $("lg-btn").disabled = false; }
 }
@@ -661,7 +655,7 @@ function enterMain(){
   loadRequests();
 }
 function logout(){
-  S.creds=null; lsDel(K_ACT); saveCfg({auto:false, auto_pw:""}); $("lg-auto").checked=false; $("act").hidden=true;
+  S.creds=null; saveCfg({auto:false, auto_pw:""}); $("lg-auto").checked=false;
   S.token=null; S.creds=null; S.user=null; S.report=null; S.pending={}; S.seat={editing:false,work:null,pool:null}; $("rp-seat").textContent="자리 편집"; $("rp-seat").classList.remove("primary"); $("rp-seatmsg").textContent="";
   $("main").hidden = true; $("login").hidden = false;
   $("lg-pw").focus();
@@ -2121,37 +2115,17 @@ async function checkApkUpdate(){
   }catch(e){}
 }
 
-/* 마스터키: 로그인 후 한 번 */
-function isAct(){ var v = lsGet(K_ACT); return !!v && v===String(S.user&&S.user.emp_no||(S.creds&&S.creds.emp)||""); }
-function gateEnter(){
-  if(isAct()){ enterMain(); return; }
-  $("act-in").value = ""; $("act-msg").textContent = ""; $("act").hidden = false;
-  setTimeout(function(){ try{ $("act-in").focus(); }catch(e){} }, 50);
-}
-function tryAct(){
-  if(hashKey($("act-in").value.trim())!==KEYHASH){ $("act-msg").textContent="마스터키가 올바르지 않습니다."; $("act-in").value=""; return; }
-  lsSet(K_ACT, String(S.user&&S.user.emp_no||(S.creds&&S.creds.emp)||"")); $("act").hidden = true; enterMain();
-}
-$("act-ok").onclick = tryAct;
-$("act-in").addEventListener("keydown", function(e){ if(e.key==="Enter") tryAct(); });
-$("act-out").onclick = function(){ $("act").hidden = true; logout(); };
-
-/* 설정 (마스터키로 잠금) */
+/* 설정 */
 function openSet(){
   var u = S.user||{};
   $("set-user").textContent = (u.name||"-")+" "+(u.position||"")+"\n"+(u.department_name||"-")+" · 사번 "+(u.emp_no||"-");
   $("set-ver").textContent = "근태관리 앱 "+APP_VERSION+(window.__APK_BUILD?" · APK "+window.__APK_BUILD:"");
-  $("set-lock").hidden = false; $("set-opts").hidden = true; $("set-key").value=""; $("set-msg").textContent="";
+  var a = allow();
+  $("set-auto").checked = !!S.cfg.auto; $("set-edit").checked = a.edit; $("set-appr").checked = a.approve;
   $("setdlg").hidden = false;
 }
 $("setBtn").onclick = openSet;
-$("set-close").onclick = function(){ $("setdlg").hidden = true; $("set-key").value=""; };
-$("set-unlock").onclick = function(){
-  if(hashKey($("set-key").value.trim())!==KEYHASH){ $("set-msg").textContent="마스터키가 올바르지 않습니다."; $("set-key").value=""; return; }
-  var a = allow();
-  $("set-auto").checked = !!S.cfg.auto; $("set-edit").checked = a.edit; $("set-appr").checked = a.approve;
-  $("set-lock").hidden = true; $("set-opts").hidden = false;
-};
+$("set-close").onclick = function(){ $("setdlg").hidden = true; };
 $("set-auto").onchange = function(){
   if($("set-auto").checked){
     if(!S.creds){ $("set-auto").checked=false; tell("로그인 정보를 확인할 수 없습니다. 다시 로그인한 뒤 시도해 주십시오."); return; }
