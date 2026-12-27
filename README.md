@@ -19,6 +19,9 @@ WorksAdmin(`worksadmin.dygroup.co.kr`)의 근태 데이터를 각자 로그인�
 | `icon.ico` | exe 아이콘 (빌드할 때 `--icon`으로 지정) |
 | `version.json` | 자동 업데이트가 읽는 최신 버전 정보 |
 | `dist/banwol4_x64.exe`, `dist/banwol4_x86.exe` | 배포용 exe (64비트 / 32비트) |
+| `apk/attendance.apk`, `apk/apk-version.json` | 폰 앱(APK)과 폰 앱이 읽는 최신 버전 정보. 빌드가 끝나면 자동으로 갱신된다 |
+| `apk-src/` | 폰 앱의 껍데기(`www/index.html`)와 설정. 앱 번호(`__APK_BUILD`)가 여기 있다 |
+| `.github/workflows/build-apk.yml` | 폰 앱(APK)을 만들고 `apk/`에 올리는 자동 빌드 |
 
 ## 동작 방식
 
@@ -84,6 +87,30 @@ Windows 7에서도 돌려야 하므로 Python 3.8(64비트와 32비트 둘 다)�
 5. `dist` 폴더에 생긴 exe 2개를 빌드 폴더로 옮긴 뒤 `make_release.py`를 실행한다.
 6. 같은 이름의 exe가 실행 중이면 빌드가 `액세스가 거부되었습니다`로 실패한다. 먼저 프로그램을 끝낸다.
 7. 빌드 후 `banwol4_x64.exe --selftest r.txt`를 실행하고 `r.txt`에 `BANWOL_OK <버전> <64|32>`가 나오는지 확인한다.
+
+## 폰 앱(APK)
+
+폰 앱은 껍데기만 설치되고, 실제 화면은 실행할 때마다 이 저장소의 `mobile.html`을 불러온다. 그래서 화면을 고칠 때는 `mobile.html`만 push하면 된다(앱을 다시 설치할 필요가 없다).
+
+### 앱 자체를 새로 만들 때
+껍데기(`apk-src/`)를 바꿨거나 앱 구성을 바꿔야 할 때만 한다.
+
+1. `apk-src/www/index.html`의 `window.__APK_BUILD` 번호를 1 올린다.
+2. push한다. Actions의 "APK 만들기"가 자동으로 돌아가고, 끝나면 `apk/attendance.apk`와 `apk/apk-version.json`을 알아서 갱신한다.
+3. 폰 앱을 껐다 켜면 "앱 새 버전이 있습니다" 창이 뜬다. 업데이트를 누르고, 받은 파일을 열어 설치한다. 기존 앱 위에 덮어써지므로 즐겨찾기·설정은 그대로 남는다.
+4. 수동으로 돌려야 하면 Actions → APK 만들기 → Run workflow.
+
+### 서명 키
+- 서명 키는 저장소 비밀값 `APK_KEYSTORE_BASE64`에 들어 있다(Settings → Secrets and variables → Actions → Repository secrets). 한 번 넣으면 다시 읽을 수 없다.
+- 키 값은 오프라인에 따로 백업한다. 잃어버리면 모든 폰에서 앱을 지우고 다시 설치해야 한다.
+- 빌드는 마지막에 APK의 서명 지문이 이 키와 같은지 확인하고, 다르면 실패한다.
+- 키를 새로 만들어서 쓰면 기존 폰에서는 업데이트가 안 되고 앱을 지우고 다시 깔아야 한다. 키 값을 빌드 로그에 찍는 방식은 쓰지 않는다.
+
+### 설치와 업데이트
+- 처음 설치: 폰 브라우저에서 `https://raw.githubusercontent.com/sdypaperbanwol/attendance-desktop/main/apk/attendance.apk`를 받아 설치한다. "알 수 없는 앱 설치" 허용이 필요하다.
+- 구글 플레이를 거치지 않는 앱이라 설치할 때마다 안드로이드가 경고를 띄운다. 이 경고는 없앨 수 없다.
+- 폰에서 설정을 열면 맨 아래에 `APK <번호>`가 보인다.
+- 앱 안에서 권한 없는 계정이 수정·승인 버튼을 쓰는 일은 서버가 막는다. 설정 화면의 체크는 권한이 있는 사람이 쓸지 말지 정하는 스위치일 뿐이다.
 
 ## 자동 업데이트 시험
 
