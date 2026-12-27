@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#ffffff">
+<title>근태관리</title>
+<style>
+html,body{margin:0;height:100%;font-family:'Malgun Gothic',sans-serif;background:#f1f5f9;color:#111827}
+#ld{display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;gap:12px;text-align:center;padding:24px}
+#ld b{font-size:18px}
+#ld p{color:#4b5563;margin:0;line-height:1.5;white-space:pre-line}
+#ld button{padding:10px 24px;font-size:15px;border:0;border-radius:6px;background:#2563eb;color:#fff;display:none}
+</style>
+</head>
+<body>
+<div id="ld"><b>근태관리</b><p id="ldm">화면을 불러오는 중입니다...</p><button id="ldb">다시 시도</button></div>
+<script>
+// 화면 파일(mobile.html)은 GitHub에서 불러옵니다. GitHub에 파일을 올리면 앱에 바로 반영됩니다.
+// (이 파일은 껍데기라서 바뀔 일이 거의 없습니다. 바꿀 때만 APK를 다시 만드세요.)
+// APK(껍데기) 빌드 번호 — 껍데기를 바꿔 APK를 새로 만들 때만 1씩 올립니다. 화면(mobile.html)의 "새 버전 알림"이 이 번호와 비교합니다.
+window.__APK_BUILD = 2;
+var MOBILE_URL = window.__MOBILE_URL || "https://raw.githubusercontent.com/sdypaperbanwol/attendance-desktop/main/mobile.html";
+var KEY = "bwHtml";
+function ok(h){ return typeof h === "string" && h.indexOf("BANWOL_MOBILE") >= 0 && h.toLowerCase().indexOf("<html") >= 0; }
+function show(h){ document.open(); document.write(h); document.close(); }
+async function load(){
+  var m = document.getElementById("ldm"), b = document.getElementById("ldb");
+  b.style.display = "none"; m.textContent = "화면을 불러오는 중입니다...";
+  var html = null;
+  for(var i = 0; i < 2 && !html; i++){
+    try{
+      var r = await fetch(MOBILE_URL + "?t=" + Math.floor(Date.now()/60000), {cache:"no-store"});
+      var t = await r.text();
+      if(r.ok && ok(t)) html = t;
+    }catch(e){}
+    if(!html && i === 0) await new Promise(function(f){ setTimeout(f, 1200); });
+  }
+  if(html){ try{ localStorage.setItem(KEY, html); }catch(e){} show(html); return; }
+  var c = null; try{ c = localStorage.getItem(KEY); }catch(e){}
+  if(ok(c)){ show(c); return; }
+  m.textContent = "화면을 불러오지 못했습니다.\n인터넷 연결을 확인해 주십시오."; b.style.display = "inline-block";
+}
+document.getElementById("ldb").onclick = load;
+load();
+</script>
+</body>
+</html>

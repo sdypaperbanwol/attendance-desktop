@@ -1,0 +1,9 @@
+{
+  "appId": "com.banwol.attendance",
+  "appName": "근태관리",
+  "webDir": "www",
+  "server": { "androidScheme": "https" },
+  "plugins": {
+    "CapacitorHttp": { "enabled": true }
+  }
+}
