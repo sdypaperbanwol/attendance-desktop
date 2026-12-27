@@ -97,5 +97,9 @@ jobs:
           json.dump(d, open("apk/apk-version.json", "w", encoding="utf-8"), ensure_ascii=False, indent=2)
           PY
           git add apk
-          git commit -m "APK 자동 배포: build $B" 
-          git push origin HEAD:main
+          if git diff --cached --quiet; then
+            echo "apk/ 에 바뀐 내용이 없어서 올리지 않습니다."
+          else
+            git commit -m "APK 자동 배포: build $B"
+            git push origin HEAD:main
+          fi
