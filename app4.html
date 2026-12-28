@@ -378,7 +378,7 @@ table.lvt td.today .dn{font-weight:bold;color:#fff;background:#2563eb;border-rad
 <script>
 "use strict";
 /* ───────── 상수 ───────── */
-var APP_VERSION = "web 2.5";
+var APP_VERSION = "web 2.6";
 var GUIDES = {1:"https://sdypaperbanwol.github.io/material-form-banwol-/dyworks-guide.html", 2:"https://sdypaperbanwol.github.io/material-form-banwol-/banwol-attendance-guide.html"};
 var MASTER_VAL = "__master__";
 var guideNo = 1;
@@ -2054,10 +2054,10 @@ function wkShadeFor(rows){
 }
 /* ───────── 미기록 문자 (사업장관리자 이상, 사람이 확인하고 발송을 눌러야만 나감) ───────── */
 var SMS_DEF = {
-  "in":"[근태] {이름}님, {날짜} 출근 체크가 누락되었습니다. 출퇴근 변경 신청 부탁드립니다.",
-  "out":"[근태] {이름}님, {날짜} 퇴근 체크가 누락되었습니다. 출퇴근 변경 신청 부탁드립니다.",
-  "both":"[근태] {이름}님, {날짜} 출근, 퇴근 체크가 누락되었습니다. 출퇴근 변경 신청 부탁드립니다.",
-  "sign":"[근태] {이름}님, {날짜} 본인 근무 확인이 누락되었습니다. 확인 부탁드립니다."
+  "in":"[근태] {이름}님\n{날짜} 출근 체크 누락\n출퇴근 변경 신청 부탁드립니다",
+  "out":"[근태] {이름}님\n{날짜} 퇴근 체크 누락\n출퇴근 변경 신청 부탁드립니다",
+  "both":"[근태] {이름}님\n{날짜} 출근·퇴근 체크 누락\n출퇴근 변경 신청 부탁드립니다",
+  "sign":"[근태] {이름}님\n{날짜} 근무 확인 누락\n앱 월별보고서에서 근무 확인을 눌러주세요"
 };
 var SMS_KEYS = {"in":"sms_msg_in","out":"sms_msg_out","both":"sms_msg_both","sign":"sms_msg_sign"};
 var SMS_LABEL = {"in":"출근 누락","out":"퇴근 누락","both":"출근·퇴근 누락","sign":"본인확인 누락"};
@@ -2218,10 +2218,10 @@ async function openSettings(){
       '<label>발신번호</label><input type="text" id="sms-from" placeholder="SolAPI에 등록한 번호 (숫자만)"></div>'+
       '<div style="color:var(--sub);font-size:12px;margin:8px 0 2px">문구 ({이름}, {날짜}가 자동으로 들어갑니다. 비우면 기본 문구)</div>'+
       '<div style="display:grid;grid-template-columns:90px 1fr;gap:4px 8px;align-items:center">'+
-      '<label>출근 누락</label><textarea id="sms-m-in" rows="2" style="width:100%;box-sizing:border-box" placeholder="'+esc(SMS_DEF["in"])+'"></textarea>'+
-      '<label>퇴근 누락</label><textarea id="sms-m-out" rows="2" style="width:100%;box-sizing:border-box" placeholder="'+esc(SMS_DEF["out"])+'"></textarea>'+
-      '<label>출근·퇴근 누락</label><textarea id="sms-m-both" rows="2" style="width:100%;box-sizing:border-box" placeholder="'+esc(SMS_DEF["both"])+'"></textarea>'+
-      '<label>본인확인 누락</label><textarea id="sms-m-sign" rows="2" style="width:100%;box-sizing:border-box" placeholder="'+esc(SMS_DEF["sign"])+'"></textarea></div>'+
+      '<div><label>출근 누락</label><br><button type="button" class="sms-def" data-k="in" style="font-size:11px;padding:2px 4px">기본 문구 넣기</button></div><textarea id="sms-m-in" rows="2" style="width:100%;box-sizing:border-box" placeholder="'+esc(SMS_DEF["in"])+'"></textarea>'+
+      '<div><label>퇴근 누락</label><br><button type="button" class="sms-def" data-k="out" style="font-size:11px;padding:2px 4px">기본 문구 넣기</button></div><textarea id="sms-m-out" rows="2" style="width:100%;box-sizing:border-box" placeholder="'+esc(SMS_DEF["out"])+'"></textarea>'+
+      '<div><label>출근·퇴근 누락</label><br><button type="button" class="sms-def" data-k="both" style="font-size:11px;padding:2px 4px">기본 문구 넣기</button></div><textarea id="sms-m-both" rows="2" style="width:100%;box-sizing:border-box" placeholder="'+esc(SMS_DEF["both"])+'"></textarea>'+
+      '<div><label>본인확인 누락</label><br><button type="button" class="sms-def" data-k="sign" style="font-size:11px;padding:2px 4px">기본 문구 넣기</button></div><textarea id="sms-m-sign" rows="2" style="width:100%;box-sizing:border-box" placeholder="'+esc(SMS_DEF["sign"])+'"></textarea></div>'+
       '<div style="color:var(--sub);font-size:12px;margin:8px 0 2px">연락처 (한 줄에 한 명: 사번 또는 이름, 번호. 엑셀에서 두 열을 복사해 붙여넣어도 됩니다)</div>'+
       '<textarea id="sms-phones" rows="5" style="width:100%;box-sizing:border-box" placeholder="12345  010-1234-5678"></textarea>' : '')+
     '<div style="color:var(--sub);font-size:12px;margin-top:10px">※ 이 PC에만 저장됩니다. 다른 PC·다른 사람은 각자 설정해야 합니다.</div>';
@@ -2229,6 +2229,7 @@ async function openSettings(){
     box.querySelector("#sms-key").value = S.cfg.sms_key||""; box.querySelector("#sms-from").value = S.cfg.sms_from||"";
     box.querySelector("#sms-m-in").value = S.cfg.sms_msg_in||""; box.querySelector("#sms-m-out").value = S.cfg.sms_msg_out||""; box.querySelector("#sms-m-both").value = S.cfg.sms_msg_both||""; box.querySelector("#sms-m-sign").value = S.cfg.sms_msg_sign||"";
     box.querySelector("#sms-phones").value = S.cfg.sms_phones||"";
+    Array.prototype.forEach.call(box.querySelectorAll(".sms-def"), function(b){ b.onclick = function(){ box.querySelector("#sms-m-"+b.dataset.k).value = SMS_DEF[b.dataset.k]; }; });
   }
   var inp = box.querySelector("#st-base"), msg = box.querySelector("#st-msg"), list = box.querySelector("#st-rules");
   inp.value = wkBaseStr();
