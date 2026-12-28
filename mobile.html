@@ -1053,10 +1053,10 @@ function markPending(r, kind){
 }
 async function editTime(r){
   var wrap = document.createElement("div");
-  var tOpts = '<option value="">목록</option>'; for(var th=0; th<24; th++){ ["00","30"].forEach(function(mm){ var hh=(th<10?"0":"")+th; tOpts += '<option value="'+hh+mm+'">'+hh+':'+mm+'</option>'; }); }
+  var tOpts = '<option value="">목록</option>'; for(var th=0; th<24; th++){ ["00"].forEach(function(mm){ var hh=(th<10?"0":"")+th; tOpts += '<option value="'+hh+mm+'">'+hh+':'+mm+'</option>'; }); }
   wrap.innerHTML = '<div class="row"><label>수정출근</label><input type="text" id="e1" size="8" style="text-align:center"> <select id="e1s" style="width:78px">'+tOpts+'</select></div>'+
     '<div class="row"><label>수정퇴근</label><input type="text" id="e2" size="8" style="text-align:center"> <select id="e2s" style="width:78px">'+tOpts+'</select></div>'+
-    '<div class="mute">목록에서 고르거나 직접 입력 (예: 0800, 1700) · 둘 다 비우면 수정값 삭제</div>';
+    '<div class="mute">목록(1시간 단위)에서 고르거나 직접 입력 (예: 0830, 1700) · 둘 다 비우면 수정값 삭제</div>';
   [["e1","e1s"],["e2","e2s"]].forEach(function(p){ wrap.querySelector("#"+p[1]).onchange = function(){ if(this.value){ wrap.querySelector("#"+p[0]).value = this.value; this.value = ""; } }; });
   var tc = timeCell(r);
   var res = await modal({text:r.name+"\n비콘 출퇴근  "+(tc.bottom? tc.bottom.replace(/<[^>]+>/g,""):"-"),body:wrap,
