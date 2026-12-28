@@ -30,7 +30,7 @@ import urllib.request
 import urllib.error
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-PROXY_VERSION = "4.2"
+PROXY_VERSION = "4.3"
 BASE_URL = "https://worksadmin.dygroup.co.kr"          # 근태 서버 (이 주소로만 전달한다)
 APP_URL = "https://raw.githubusercontent.com/sdypaperbanwol/attendance-desktop/main/app4.html"
 PORTS = list(range(8830, 8841))                         # 쓸 수 있는 포트 후보
@@ -302,6 +302,8 @@ class Handler(BaseHTTPRequestHandler):
                     with _lock:
                         write_json(LAYOUT_FILE, data)
                     return self._send(200, json.dumps({"ok": True}))
+            if path == "/local/sms" and self.command == "POST":
+                return self._sms()
             if path.startswith("/local/export/") and self.command == "POST":
                 return self._export(path.rsplit("/", 1)[1])
             if path.startswith("/api/"):
@@ -323,6 +325,44 @@ class Handler(BaseHTTPRequestHandler):
             log("전달 실패 %s %s: %s" % (self.command, path, e))
             return self._send(502, json.dumps({"message": "근태 서버에 연결할 수 없습니다: %s" % e}, ensure_ascii=False))
         self._send(code, data, ctype)
+
+    def _sms(self):
+        """SolAPI 문자 발송. 키·시크릿·발신번호는 이 PC 설정 파일(sms_key, sms_secret, sms_from)에서 읽는다.
+        화면에서 사람이 확인 창의 발송 버튼을 눌렀을 때만 호출된다(자동·반복 발송 없음)."""
+        import hmac, uuid, re as _re
+        from datetime import datetime as _dt, timezone as _tz
+        data = json.loads(self._read_body().decode("utf-8") or "{}")
+        msgs = data.get("messages") or []
+        cfg = read_json(CONFIG_FILE)
+        key, sec, frm = str(cfg.get("sms_key") or "").strip(), str(cfg.get("sms_secret") or "").strip(), _re.sub(r"\D", "", str(cfg.get("sms_from") or ""))
+        if not key or not sec or not frm:
+            return self._send(400, json.dumps({"message": "설정 탭에서 SolAPI 키·시크릿·발신번호를 먼저 입력하십시오."}, ensure_ascii=False))
+        if not isinstance(msgs, list) or not msgs or len(msgs) > 200:
+            return self._send(400, json.dumps({"message": "발송 대상은 1~200건이어야 합니다."}, ensure_ascii=False))
+        out = []
+        for m in msgs:
+            to = _re.sub(r"\D", "", str((m or {}).get("to") or ""))
+            text = str((m or {}).get("text") or "").strip()
+            if not _re.match(r"^01\d{8,9}$", to) or not text or len(text) > 500:
+                return self._send(400, json.dumps({"message": "번호 또는 내용이 올바르지 않습니다: %s" % to[-4:]}, ensure_ascii=False))
+            out.append({"to": to, "from": frm, "text": text})
+        date = _dt.now(_tz.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+        salt = uuid.uuid4().hex
+        sig = hmac.new(sec.encode("utf-8"), (date + salt).encode("utf-8"), hashlib.sha256).hexdigest()
+        req = urllib.request.Request("https://api.solapi.com/messages/v4/send-many/detail",
+            data=json.dumps({"messages": out}, ensure_ascii=False).encode("utf-8"), method="POST",
+            headers={"Content-Type": "application/json; charset=utf-8", "User-Agent": "banwol-proxy",
+                     "Authorization": "HMAC-SHA256 apiKey=%s, date=%s, salt=%s, signature=%s" % (key, date, salt, sig)})
+        try:
+            with urllib.request.urlopen(req, timeout=30, context=make_ssl_context()) as r:
+                code, body = r.status, r.read()
+        except urllib.error.HTTPError as e:
+            code, body = e.code, e.read()
+        except Exception as e:
+            log("문자 발송 실패: %s" % e)
+            return self._send(502, json.dumps({"message": "문자 서버에 연결할 수 없습니다: %s" % e}, ensure_ascii=False))
+        log("문자 발송 요청 %d건 → %s" % (len(out), code))
+        self._send(code, body)
 
     def _export(self, kind):
         data = json.loads(self._read_body().decode("utf-8") or "{}")

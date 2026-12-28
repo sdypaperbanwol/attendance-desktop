@@ -273,7 +273,7 @@ table.lvt td.today .dn{font-weight:bold;color:#fff;background:#2563eb;border-rad
     <span class="chip blue" id="scopeChip"></span>
     <span class="chip" id="badge" title="누르면 미승인 요청만 보입니다">미승인 요청 조회 중...</span>
     <span class="sp"></span>
-    <button id="setBtn">설정</button><button id="helpBtn">도움말</button>
+    <button id="smsBtn" hidden>미기록 문자</button><button id="setBtn">설정</button><button id="helpBtn">도움말</button>
     <button id="logoutBtn">로그아웃</button>
   </header>
   <div class="panes">
@@ -378,7 +378,7 @@ table.lvt td.today .dn{font-weight:bold;color:#fff;background:#2563eb;border-rad
 <script>
 "use strict";
 /* ───────── 상수 ───────── */
-var APP_VERSION = "web 2.3";
+var APP_VERSION = "web 2.4";
 var GUIDES = {1:"https://sdypaperbanwol.github.io/material-form-banwol-/dyworks-guide.html", 2:"https://sdypaperbanwol.github.io/material-form-banwol-/banwol-attendance-guide.html"};
 var MASTER_VAL = "__master__";
 var guideNo = 1;
@@ -607,6 +607,8 @@ function curScope(){
 function canEdit(){ return EDIT_ROLES.indexOf(S.user.real_role)>=0; }
 function canConfirm(){ return CONFIRM_ROLES.indexOf(S.user.real_role)>=0; }
 function canApprove(){ return APPROVE_ROLES.indexOf(S.user.real_role)>=0; }
+var SMS_ROLES = ["MANAGER","ADMIN"];                       /* 문자 발송: 사업장관리자 이상 */
+function canSms(){ return SMS_ROLES.indexOf(S.user.real_role)>=0; }
 
 /* ───────── 로그인 ───────── */
 async function doLogin(){
@@ -639,6 +641,7 @@ function enterMain(){
   $("who").textContent = (S.user.department_name||"")+" · "+(S.user.name||"")+" "+(S.user.position||"");
   $("scopeChip").textContent = "조회 가능 부서 "+S.scope.options.length+"개";
   $("rp-confirm").disabled = !canConfirm();
+  $("smsBtn").hidden = !canSms();
   buildScopeSelect(S.scope.default_label || (S.scope.options[0]&&S.scope.options[0].label) || "");
   $("rp-date").value = ymd(new Date()); $("mt-date").value = ymd(new Date());
   LV.key = null; LV.rows = []; M.loaded = false; M.pending = {}; M.editing = false; M.sel = null; M.rows = {}; M.byKey = {}; updateMPendingUi(); S.mode = "sheet"; buildScopeSelect($("rp-scope").dataset.value); showTab("work"); showRight("req");
@@ -2049,6 +2052,120 @@ function wkShadeFor(rows){
   }
   return null;
 }
+/* ───────── 미기록 문자 (사업장관리자 이상, 사람이 확인 창에서 발송을 눌러야만 나감) ───────── */
+var SMS_DEF = {
+  "in":"[근태] {이름}님, {날짜} 출근 기록이 없습니다. 확인 후 조치 바랍니다.",
+  "out":"[근태] {이름}님, {날짜} 퇴근 기록이 없습니다. 요청서를 올려 주시기 바랍니다.",
+  "sign":"[근태] {이름}님, {날짜} 근태 확인이 완료되지 않았습니다. 확인 바랍니다."
+};
+var SMS_KEYS = {"in":"sms_msg_in","out":"sms_msg_out","sign":"sms_msg_sign"};
+var SMS_TITLE = {"in":"출근 미기록","out":"퇴근 미기록","sign":"개인 확인서명 미완료"};
+function smsTpl(kind){ return String(S.cfg[SMS_KEYS[kind]]||"").trim() || SMS_DEF[kind]; }
+function smsText(kind, name, date){ return smsTpl(kind).replace(/\{이름\}/g, name).replace(/\{날짜\}/g, date.slice(5).replace("-","/")); }
+/* 연락처: 한 줄에 "사번(또는 이름) 번호" (쉼표·탭·공백 모두 가능) → {키:숫자번호} */
+function smsPhoneMap(){
+  var map = {};
+  String(S.cfg.sms_phones||"").split(/\r?\n/).forEach(function(line){
+    var m = line.match(/(01\d[-\s]?\d{3,4}[-\s]?\d{4})/); if(!m) return;
+    var key = line.replace(m[1], "").replace(/[,\t]/g, " ").trim().replace(/\s+/g, " "); if(!key) return;
+    map[key] = m[1].replace(/\D/g, "");
+  });
+  return map;
+}
+function smsPhoneOf(map, r){ return map[String(r.emp_no||"")] || map[String(r.name||"")] || ""; }
+function smsReady(){ return !!(String(S.cfg.sms_key||"").trim() && String(S.cfg.sms_secret||"").trim() && String(S.cfg.sms_from||"").trim()); }
+async function smsCollect(date){
+  var srcs = interestSources(), seen = {}, rows = [];
+  var res = await Promise.all(srcs.map(function(src){
+    var o = src.opt;
+    return api("GET","/api/work-status/report",{work_date:date,department_id:o.department_id,include_descendants:String(o.include_descendants!==false)})
+      .then(function(j){ return {src:src,data:j.data||{}}; }, function(e){ return {src:src,err:e.message||String(e)}; });
+  }));
+  var errs = 0;
+  res.forEach(function(x){
+    if(x.err){ errs++; return; }
+    (x.data.groups||[]).forEach(function(g){ (g.rows||[]).forEach(function(r){
+      if(!(x.src.all || x.src.emps[String(r.emp_no||"")])) return;
+      var id = String(r.employee_id); if(seen[id]) return; seen[id] = 1;
+      rows.push(reportRowToDict(r, g.label||"", classifyStrict(g.label||"")||"미분류"));
+    }); });
+  });
+  var past = date < ymd(new Date());
+  var has = function(v){ return v!=="-" && v!=="" && v!=null; };
+  return {
+    total: rows.length, errs: errs, past: past,
+    lists: {
+      "in":   rows.filter(function(r){ return has(r.adj_start) && !has(r.check_in); }),
+      "out":  rows.filter(function(r){ return has(r.adj_end) && !has(r.check_out); }),
+      "sign": past ? rows.filter(function(r){ return needsSelf(r); }) : []
+    }
+  };
+}
+async function openSms(){
+  if(!canSms()) return;
+  if(!interestSources().length){ await tell("관심 목록(★ 즐겨찾기 범위·마스터 목록)이 비어 있습니다."); return; }
+  var box = document.createElement("div");
+  var d0 = new Date(); d0.setDate(d0.getDate()-1);
+  box.innerHTML = '<div style="display:flex;gap:8px;align-items:center;margin-bottom:6px"><span>조회일자</span><input type="date" id="sm-date"><button id="sm-load" type="button" class="primary">조회</button><span id="sm-info" style="color:var(--sub);font-size:12px"></span></div>'+
+    '<div style="color:var(--sub);font-size:12px;margin-bottom:8px">※ 마스터 목록과 ★ 즐겨찾기 범위 사람만 봅니다. 출근·퇴근 미기록은 수정출근/수정퇴근을 미리 적어 둔 사람만 나옵니다. 문자는 아래에서 발송을 눌러야만 나갑니다.</div>'+
+    '<div id="sm-body"></div>';
+  box.querySelector("#sm-date").value = ymd(d0);
+  var body = box.querySelector("#sm-body"), info = box.querySelector("#sm-info"), dateEl = box.querySelector("#sm-date");
+  var DATA = null, DATE = "", BUSY = false;
+  function paint(confirmKind){
+    body.innerHTML = "";
+    if(!DATA) return;
+    var pm = smsPhoneMap();
+    ["in","out","sign"].forEach(function(kind){
+      var list = DATA.lists[kind], sec = document.createElement("div"); sec.style.cssText = "border:1px solid #d5dae3;border-radius:6px;padding:8px;margin-bottom:8px";
+      var ok = list.filter(function(r){ return smsPhoneOf(pm, r); });
+      var head = '<div style="font-weight:bold;margin-bottom:4px">'+SMS_TITLE[kind]+' <span style="font-weight:normal;color:var(--sub)">'+list.length+'명'+(list.length!==ok.length?' · 번호 없음 '+(list.length-ok.length)+'명':'')+'</span></div>';
+      if(kind==="sign" && !DATA.past){ sec.innerHTML = head+'<div style="color:var(--sub);font-size:12px">오늘은 확인서명 미완료를 보지 않습니다. 지난 날짜를 조회하십시오.</div>'; body.appendChild(sec); return; }
+      if(!list.length){ sec.innerHTML = head+'<div style="color:var(--sub);font-size:12px">해당자가 없습니다.</div>'; body.appendChild(sec); return; }
+      sec.innerHTML = head+'<div style="display:flex;flex-wrap:wrap;gap:4px;margin-bottom:6px">'+list.map(function(r){
+        var has = !!smsPhoneOf(pm, r);
+        return '<span style="padding:2px 8px;border-radius:10px;background:'+(has?'#eef2ff':'#fee2e2')+'">'+esc(r.name)+(has?'':' (번호 없음)')+'</span>'; }).join("")+'</div>';
+      if(confirmKind===kind){
+        var sample = ok.length ? smsText(kind, ok[0].name, DATE) : "";
+        var c = document.createElement("div"); c.style.cssText = "background:#fffbeb;border:1px solid #f1d98a;border-radius:6px;padding:8px";
+        c.innerHTML = '<div style="margin-bottom:4px"><b>'+ok.length+'명</b>에게 문자를 보냅니다. 번호 없는 '+(list.length-ok.length)+'명은 건너뜁니다.</div>'+
+          '<div style="color:var(--sub);font-size:12px;margin-bottom:2px">받는 사람: '+ok.map(function(r){ return esc(r.name); }).join(", ")+'</div>'+
+          '<div style="font-size:12px;margin-bottom:6px">보내는 내용(예): '+esc(sample)+'</div>';
+        var go = document.createElement("button"); go.type = "button"; go.className = "primary"; go.textContent = "발송"; go.disabled = !ok.length || BUSY;
+        var no = document.createElement("button"); no.type = "button"; no.textContent = "취소"; no.style.marginLeft = "6px"; no.onclick = function(){ paint(); };
+        go.onclick = async function(){
+          if(BUSY) return; BUSY = true; go.disabled = true; go.textContent = "발송 중...";
+          try{
+            var resp = await raw("POST","/local/sms",null,{messages: ok.map(function(r){ return {to: smsPhoneOf(pm, r), text: smsText(kind, r.name, DATE)}; })}, false);
+            var j = {}; try{ j = await resp.json(); }catch(e){}
+            if(resp.status===404) throw new Error("이 PC의 프록시가 4.3 미만이라 문자 발송을 못 합니다. 프로그램을 완전히 껐다 켜서 업데이트하십시오.");
+            if(!resp.ok) throw new Error(j.message || j.errorMessage || ("HTTP "+resp.status));
+            var failed = (j.failedMessageList||[]).length, n = ok.length;
+            BUSY = false; paint();
+            info.style.color = failed? "#b91c1c" : "#15803d";
+            info.textContent = SMS_TITLE[kind]+" "+n+"명 발송 요청 완료"+(failed? " (실패 "+failed+"건)":"");
+          }catch(e){ BUSY = false; paint(kind); info.style.color = "#b91c1c"; info.textContent = "발송 실패: "+(e.message||e); }
+        };
+        c.appendChild(go); c.appendChild(no); sec.appendChild(c);
+      } else {
+        var b = document.createElement("button"); b.type = "button"; b.textContent = "문자 보내기..."; b.disabled = !ok.length || BUSY || !smsReady();
+        b.title = !smsReady()? "설정 탭에서 SolAPI 키·시크릿·발신번호를 먼저 입력하십시오." : (!ok.length? "번호가 있는 사람이 없습니다.":"");
+        b.onclick = function(){ paint(kind); };
+        sec.appendChild(b);
+      }
+      body.appendChild(sec);
+    });
+  }
+  async function load(){
+    var d = dateEl.value; if(!/^\d{4}-\d\d-\d\d$/.test(d)) return;
+    info.style.color = "var(--sub)"; info.textContent = "조회 중..."; body.innerHTML = ""; DATA = null;
+    try{ DATA = await smsCollect(d); DATE = d; }catch(e){ info.style.color = "#b91c1c"; info.textContent = "조회 실패: "+(e.message||e); return; }
+    info.textContent = DATE+" · 대상 "+DATA.total+"명"+(DATA.errs? " · 조회 실패 범위 "+DATA.errs+"개":"")+(DATE>=ymd(new Date())? " · 오늘은 근무 중인 사람이 섞일 수 있음":"");
+    paint();
+  }
+  box.querySelector("#sm-load").onclick = load;
+  await modal({text:"미기록 문자", body:box, xwide:true, buttons:[{label:"닫기",value:true,primary:true}], cancelValue:true, onOpen:load});
+}
 async function openSettings(){
   var box = document.createElement("div");
   box.innerHTML = '<div style="font-weight:bold;margin-bottom:8px">주별 근무시간 · 4주 구간 시작일</div>'+
@@ -2058,7 +2175,24 @@ async function openSettings(){
     '<div style="color:var(--sub);font-size:12px;margin-bottom:6px">비고에 아래 문구가 들어 있는 날은 1주·4주 표의 그 칸에 색을 입힙니다. (숫자는 그대로, 띄어쓰기는 무시, 글자 일부만 들어 있어도 해당, 쉼표(,)로 여러 개를 쓰면 하나라도 있으면 해당, 위에 있는 줄이 우선)</div>'+
     '<div id="st-rules"></div>'+
     '<div style="margin-top:6px"><button id="st-add" type="button">줄 추가</button></div>'+
+    (canSms()? '<div style="font-weight:bold;margin:16px 0 4px">문자(SolAPI) 설정 <span style="font-weight:normal;color:var(--sub);font-size:12px">· 사업장관리자 이상만 보임</span></div>'+
+      '<div style="display:grid;grid-template-columns:90px 1fr;gap:4px 8px;align-items:center">'+
+      '<label>API 키</label><input type="text" id="sms-key" autocomplete="off">'+
+      '<label>API 시크릿</label><input type="password" id="sms-secret" autocomplete="new-password" placeholder="'+(String(S.cfg.sms_secret||"")? "(저장됨 — 바꿀 때만 입력)":"")+'">'+
+      '<label>발신번호</label><input type="text" id="sms-from" placeholder="SolAPI에 등록한 번호 (숫자만)"></div>'+
+      '<div style="color:var(--sub);font-size:12px;margin:8px 0 2px">문구 ({이름}, {날짜}가 자동으로 들어갑니다. 비우면 기본 문구)</div>'+
+      '<div style="display:grid;grid-template-columns:90px 1fr;gap:4px 8px;align-items:center">'+
+      '<label>출근 미기록</label><input type="text" id="sms-m-in" placeholder="'+esc(SMS_DEF["in"])+'">'+
+      '<label>퇴근 미기록</label><input type="text" id="sms-m-out" placeholder="'+esc(SMS_DEF["out"])+'">'+
+      '<label>확인서명</label><input type="text" id="sms-m-sign" placeholder="'+esc(SMS_DEF["sign"])+'"></div>'+
+      '<div style="color:var(--sub);font-size:12px;margin:8px 0 2px">연락처 (한 줄에 한 명: 사번 또는 이름, 번호. 엑셀에서 두 열을 복사해 붙여넣어도 됩니다)</div>'+
+      '<textarea id="sms-phones" rows="5" style="width:100%;box-sizing:border-box" placeholder="12345  010-1234-5678"></textarea>' : '')+
     '<div style="color:var(--sub);font-size:12px;margin-top:10px">※ 이 PC에만 저장됩니다. 다른 PC·다른 사람은 각자 설정해야 합니다.</div>';
+  if(canSms()){
+    box.querySelector("#sms-key").value = S.cfg.sms_key||""; box.querySelector("#sms-from").value = S.cfg.sms_from||"";
+    box.querySelector("#sms-m-in").value = S.cfg.sms_msg_in||""; box.querySelector("#sms-m-out").value = S.cfg.sms_msg_out||""; box.querySelector("#sms-m-sign").value = S.cfg.sms_msg_sign||"";
+    box.querySelector("#sms-phones").value = S.cfg.sms_phones||"";
+  }
   var inp = box.querySelector("#st-base"), msg = box.querySelector("#st-msg"), list = box.querySelector("#st-rules");
   inp.value = wkBaseStr();
   function addRule(t, c){
@@ -2090,7 +2224,16 @@ async function openSettings(){
   inp.oninput = check; inp.onchange = check; check();
   var r = await modal({text:"설정", body:box, wide:true, buttons:[{label:"닫기",value:false},{label:"기본값으로 되돌리기",value:"reset"},{label:"저장",value:"save",primary:true}], cancelValue:false,
     beforeClose:function(v){ return v!=="save" || check(); }});
-  if(r==="save"){ await saveCfg({wk_base: inp.value, wk_shade: collect()}); }
+  if(r==="save"){
+    var patch = {wk_base: inp.value, wk_shade: collect()};
+    if(canSms()){
+      patch.sms_key = box.querySelector("#sms-key").value.trim(); patch.sms_from = box.querySelector("#sms-from").value.replace(/\D/g,"");
+      var sec = box.querySelector("#sms-secret").value.trim(); if(sec) patch.sms_secret = sec;
+      patch.sms_msg_in = box.querySelector("#sms-m-in").value.trim(); patch.sms_msg_out = box.querySelector("#sms-m-out").value.trim(); patch.sms_msg_sign = box.querySelector("#sms-m-sign").value.trim();
+      patch.sms_phones = box.querySelector("#sms-phones").value;
+    }
+    await saveCfg(patch);
+  }
   else if(r==="reset"){ await saveCfg({wk_base: "", wk_shade: null}); }
   else return;
   wkBaseHint();
@@ -2379,6 +2522,7 @@ $("wk-m4").onclick = function(){ wkSetMode(4); };
 $("wk-date").addEventListener("keydown", function(e){ if(e.key==="Enter") wkLoad(false); });
 $("tab-week").onclick = wkOpen;
 $("setBtn").onclick = openSettings;
+$("smsBtn").onclick = openSms;
 $("rcol-btn").onclick = function(){ rcolSet(!RCOL); };
 
 /* ───────── 오른쪽 탭 순서 (끌어서 바꾸기, 이 PC 설정 파일에 저장, 맨 왼쪽 탭이 먼저 열림) ───────── */
