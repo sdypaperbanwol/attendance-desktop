@@ -1,0 +1,83 @@
+name: 프록시 exe 만들기
+# 수동 실행 전용 (Actions 탭 → "프록시 exe 만들기" → Run workflow).
+# proxy4.py 의 PROXY_VERSION 으로 exe 2개(64비트·32비트, Python 3.8)를 만들어 dist/ 에 올린 뒤,
+# 캐시(약 5분)가 지나기를 기다렸다가 version.json 을 올린다 (exe 먼저, version.json 나중 순서 유지).
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 버전 읽기
+        shell: pwsh
+        run: |
+          $m = Select-String -Path proxy4.py -Pattern '^PROXY_VERSION\s*=\s*"([^"]+)"' | Select-Object -First 1
+          $v = $m.Matches[0].Groups[1].Value
+          if(-not $v){ throw "PROXY_VERSION 을 찾지 못했습니다" }
+          "VER=$v" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "버전: $v"
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.8"
+          architecture: x64
+      - name: 64비트 exe
+        shell: pwsh
+        run: |
+          python -m pip install pyinstaller openpyxl certifi
+          python -m PyInstaller --onefile --windowed --icon icon.ico --name banwol4_x64 proxy4.py
+          Copy-Item dist\banwol4_x64.exe $env:RUNNER_TEMP\banwol4_x64.exe
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.8"
+          architecture: x86
+      - name: 32비트 exe
+        shell: pwsh
+        run: |
+          python -m pip install pyinstaller openpyxl certifi
+          python -m PyInstaller --onefile --windowed --icon icon.ico --name banwol4_x86 proxy4.py
+          Copy-Item dist\banwol4_x86.exe $env:RUNNER_TEMP\banwol4_x86.exe
+
+      - name: 점검 (selftest)
+        shell: pwsh
+        run: |
+          foreach($b in @("x64","x86")){
+            $exe = Join-Path $env:RUNNER_TEMP "banwol4_$b.exe"
+            $out = Join-Path $env:RUNNER_TEMP "r_$b.txt"
+            Start-Process -FilePath $exe -ArgumentList "--selftest",$out -Wait -NoNewWindow
+            $t = (Get-Content $out -Raw).Trim()
+            "$b : $t"
+            if($t -notmatch ("^BANWOL_OK " + [regex]::Escape($env:VER) + " ")){ throw "$b selftest 실패: $t" }
+          }
+
+      - name: exe 올리기 (먼저)
+        shell: pwsh
+        run: |
+          Copy-Item $env:RUNNER_TEMP\banwol4_x64.exe dist\banwol4_x64.exe -Force
+          Copy-Item $env:RUNNER_TEMP\banwol4_x86.exe dist\banwol4_x86.exe -Force
+          git config user.name "github-actions"
+          git config user.email "actions@users.noreply.github.com"
+          git add dist/banwol4_x64.exe dist/banwol4_x86.exe
+          git commit -m "프록시 exe $env:VER 빌드"
+          git pull --rebase origin main
+          git push origin HEAD:main
+
+      - name: 캐시가 지나기를 기다림 (6분)
+        shell: pwsh
+        run: Start-Sleep -Seconds 360
+
+      - name: version.json 올리기 (나중)
+        shell: pwsh
+        run: |
+          python make_release.py $env:VER dist\banwol4_x64.exe dist\banwol4_x86.exe
+          git add version.json
+          git commit -m "version.json $env:VER"
+          git pull --rebase origin main
+          git push origin HEAD:main
