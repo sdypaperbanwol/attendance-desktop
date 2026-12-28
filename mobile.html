@@ -399,7 +399,7 @@ header.top{padding:6px 10px}
 <script>
 "use strict";
 /* ───────── 상수 ───────── */
-var APP_VERSION = "mobile 1.5";
+var APP_VERSION = "mobile 1.6";
 var APP_NUM = 7;  // 원격 중지 스위치(minVersion) 비교용
 var SWITCH_URL = "https://raw.githubusercontent.com/sdypaperbanwol/attendance-switch/main/status.json";
 var GUIDES = {1:"https://sdypaperbanwol.github.io/material-form-banwol-/dyworks-guide.html", 2:"https://sdypaperbanwol.github.io/material-form-banwol-/banwol-attendance-guide.html"};
@@ -1092,12 +1092,33 @@ async function editText(r, kind){
   }
   if(kind!=="ot"){
     inp.maxLength = 200; inp.style.width = "100%"; inp.style.boxSizing = "border-box";
-    body = document.createElement("div"); body.appendChild(inp);
+    body = document.createElement("div");
+    var top = document.createElement("div"); top.style.cssText = "display:flex;justify-content:flex-end;margin-bottom:6px";
+    var eb = document.createElement("button"); eb.type = "button"; top.appendChild(eb);
+    body.appendChild(top); body.appendChild(inp);
     var box = document.createElement("div"); box.style.cssText = "margin-top:8px;display:flex;flex-wrap:wrap;gap:6px;align-items:center";
     body.appendChild(box);
+    /* 그날 휴가자(승인된 휴가)를 "이름 종류" 임시 버튼으로 — 저장되지 않음 */
+    var lbox = null;
+    if(!r._m && Array.isArray(S.leaves) && S.leaves.length){
+      var seenL = {}, items = [];
+      S.leaves.forEach(function(l){ var nm = String(l.name||"").trim(); if(!nm) return; var t = cleanNote(nm+" "+(l.kind||"휴가")); if(seenL[t]) return; seenL[t] = 1; items.push(t); });
+      if(items.length){
+        lbox = document.createElement("div"); lbox.style.cssText = "margin-top:8px;display:flex;flex-wrap:wrap;gap:6px;align-items:center";
+        var lb = document.createElement("span"); lb.textContent = "휴가자"; lb.style.cssText = "font-size:12px;color:var(--sub)"; lbox.appendChild(lb);
+        items.forEach(function(t){
+          var b = document.createElement("button"); b.type = "button"; b.textContent = t; b.style.cssText = "background:#fef3c7;color:#92400e;border-color:#fde68a";
+          b.onclick = function(){ inp.value = t; inp.focus(); };
+          lbox.appendChild(b);
+        });
+        body.appendChild(lbox);
+      }
+    }
     var editing = false;
     var draw = function(){
       box.innerHTML = "";
+      eb.textContent = editing? "편집 끝" : "상용구 편집";
+      if(lbox) lbox.style.display = editing? "none" : "flex";
       notePresets().forEach(function(t, i){
         var b = document.createElement("button"); b.type = "button"; b.textContent = editing? (t+" ✕") : t;
         b.onclick = function(){ if(editing){ var l = notePresets(); l.splice(i,1); saveCfg({note_presets:l}); draw(); } else { inp.value = t; inp.focus(); } };
@@ -1110,10 +1131,8 @@ async function editText(r, kind){
         ab.onclick = add; ni.onkeydown = function(e){ if(e.key==="Enter"){ e.preventDefault(); e.stopPropagation(); add(); } };
         box.appendChild(ni); box.appendChild(ab);
       }
-      var eb = document.createElement("button"); eb.type = "button"; eb.textContent = editing? "편집 끝" : "상용구 편집"; eb.style.marginLeft = "auto";
-      eb.onclick = function(){ editing = !editing; draw(); };
-      box.appendChild(eb);
     };
+    eb.onclick = function(){ editing = !editing; draw(); };
     draw();
   }
   var res = await modal({text:r.name+" — "+(kind==="ot"?"연장(시간)":"내용"),body:body,
