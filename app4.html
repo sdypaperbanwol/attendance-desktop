@@ -378,7 +378,7 @@ table.lvt td.today .dn{font-weight:bold;color:#fff;background:#2563eb;border-rad
 <script>
 "use strict";
 /* ───────── 상수 ───────── */
-var APP_VERSION = "web 2.1";
+var APP_VERSION = "web 2.2";
 var GUIDES = {1:"https://sdypaperbanwol.github.io/material-form-banwol-/dyworks-guide.html", 2:"https://sdypaperbanwol.github.io/material-form-banwol-/banwol-attendance-guide.html"};
 var MASTER_VAL = "__master__";
 var guideNo = 1;
@@ -1007,7 +1007,8 @@ async function editTime(r){
   var tOpts = '<option value="">목록</option>'; for(var th=0; th<24; th++){ ["00"].forEach(function(mm){ var hh=(th<10?"0":"")+th; tOpts += '<option value="'+hh+mm+'">'+hh+':'+mm+'</option>'; }); }
   wrap.innerHTML = '<div class="row"><label style="width:auto;min-width:72px;white-space:nowrap">수정출근</label><input type="text" id="e1" size="8" style="text-align:center"> <select id="e1s" style="width:78px">'+tOpts+'</select></div>'+
     '<div class="row"><label style="width:auto;min-width:72px;white-space:nowrap">수정퇴근</label><input type="text" id="e2" size="8" style="text-align:center"> <select id="e2s" style="width:78px">'+tOpts+'</select></div>'+
-    '<div class="mute">목록(1시간 단위)에서 고르거나 직접 입력 (예: 0830, 1700) · 둘 다 비우면 수정값 삭제</div>';
+    '<div class="mute">목록(1시간 단위)에서 고르거나 숫자 4자리로 직접 입력 (예: 0830, 1700) · 둘 다 비우면 수정값 삭제</div>';
+  ["e1","e2"].forEach(function(id){ var el = wrap.querySelector("#"+id); el.maxLength = 4; el.inputMode = "numeric"; el.oninput = function(){ var v = this.value.replace(/[^0-9]/g,"").slice(0,4); if(v!==this.value) this.value = v; }; });
   [["e1","e1s"],["e2","e2s"]].forEach(function(p){ wrap.querySelector("#"+p[1]).onchange = function(){ if(this.value){ wrap.querySelector("#"+p[0]).value = this.value; this.value = ""; } }; });
   var tc = timeCell(r);
   var res = await modal({text:r.name+"\n비콘 출퇴근  "+(tc.bottom? tc.bottom.replace(/<[^>]+>/g,""):"-"),body:wrap,
@@ -1032,6 +1033,10 @@ async function editText(r, kind){
   var inp = document.createElement("input"); inp.type="text"; inp.id="etxt";
   inp.value = kind==="ot"? (r.overtime_minutes_raw==null||r.overtime_minutes_raw===""? "" : minutesToHoursStr(r.overtime_minutes_raw)) : (r.note_raw||"");
   var body = inp;
+  if(kind==="ot"){
+    inp.inputMode = "decimal"; inp.maxLength = 5;
+    inp.oninput = function(){ var v = this.value.replace(/[^0-9.]/g,""), i = v.indexOf("."); if(i>=0) v = v.slice(0,i+1)+v.slice(i+1).replace(/\./g,""); if(v!==this.value) this.value = v; };
+  }
   if(kind!=="ot"){
     inp.maxLength = 200; inp.style.width = "100%"; inp.style.boxSizing = "border-box";
     body = document.createElement("div"); body.appendChild(inp);
