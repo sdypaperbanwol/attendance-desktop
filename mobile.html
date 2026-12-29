@@ -403,7 +403,7 @@ header.top{padding:6px 10px}
 <script>
 "use strict";
 /* ───────── 상수 ───────── */
-var APP_VERSION = "mobile 2.6";
+var APP_VERSION = "mobile 2.7";
 var APP_NUM = 7;  // 원격 중지 스위치(minVersion) 비교용
 var SWITCH_URL = "https://raw.githubusercontent.com/sdypaperbanwol/attendance-switch/main/status.json";
 var GUIDES = {1:"https://sdypaperbanwol.github.io/material-form-banwol-/dyworks-guide.html", 2:"https://sdypaperbanwol.github.io/material-form-banwol-/banwol-attendance-guide.html"};
@@ -879,13 +879,14 @@ function sheetTiers(blocks, edit){
 function pendingCount(){ return Object.keys(S.pending).length; }
 /* 오늘(폰/PC 시계 기준, 매번 새로 계산 — 자정이 지나도 맞음) 이후 날짜인가 */
 function dateFuture(d){ return !!d && d>ymd(new Date()); }
+function rowDate(r){ return r && r._m? M.loadedDate : S.loadedDate; }
 /* 승인된 휴가를 내용칸에 미리 보여줄 종류 (저장 전) — 오늘·지난 날짜, 내용칸이 비어 있고, 수정 권한이 있을 때만 */
 function lvShow(r){      /* 보기용: 미래 날짜에도 연하게 보여줌 */
-  if(!r || r._m || !r._lvk || String(r.note_raw||"").trim() || !canEdit()) return "";
+  if(!r || !r._lvk || String(r.note_raw||"").trim() || !canEdit()) return "";
   return r._lvk;
 }
 function lvText(r){      /* 저장 대상: 오늘·지난 날짜만 */
-  return dateFuture(S.loadedDate)? "" : lvShow(r);
+  return dateFuture(rowDate(r))? "" : lvShow(r);
 }
 function pendingLeaveRows(){
   if(!S.sheet || !S.loadedDate) return [];
@@ -1019,7 +1020,7 @@ function rowCells(r, blk, idx, mo){
   }
   var ed = canEdit() && r.schedule_id!=null && !(mo&&mo.edit) && !dateFuture(mo&&mo.master? M.loadedDate : S.loadedDate);
   var pc = r._pcols||{};
-  var lv = lvShow(r), lvFut = lv && dateFuture(S.loadedDate);
+  var lv = lvShow(r), lvFut = lv && dateFuture(rowDate(r));
   var tc = timeCell(r);
   var ot = r.overtime==="-"? "" : r.overtime;
   var key = rowKey(r);
@@ -1180,25 +1181,30 @@ async function editText(r, kind){
   }
   markPending(r, kind);
 }
-async function freshSheetRows(){
-  var opt = S.loadedOpt, date = S.loadedDate;
-  var j = await api("GET","/api/work-status/report",{work_date:date,department_id:opt.department_id,include_descendants:String(opt.include_descendants!==false)});
-  var ent = sheetEntry(j.data||{}, date, opt.department_id, S.positions||{}, S.leaves||[]), by = {};
-  ent.all.forEach(function(r){ if(r.schedule_id!=null) by[r.schedule_id] = r; });
+async function freshByScopes(date, scopes){
+  var by = {}, seen = {};
+  var res = await Promise.all(scopes.filter(function(o){ var k = o.department_id+"|"+(o.include_descendants!==false); if(seen[k]) return false; seen[k] = 1; return true; }).map(function(o){
+    return api("GET","/api/work-status/report",{work_date:date,department_id:o.department_id,include_descendants:String(o.include_descendants!==false)}); }));
+  res.forEach(function(j){ ((j.data||{}).groups||[]).forEach(function(g){ (g.rows||[]).forEach(function(r){
+    var d = reportRowToDict(r, g.label||"", classifyStrict(g.label||"")||"미분류"); if(d.schedule_id!=null) by[d.schedule_id] = d; }); }); });
   return by;
 }
 function sameVal(a,b){ return String(a==null?"":a)===String(b==null?"":b); }
-async function savePending(){
-  var date = S.loadedDate, btn = $("rp-save");
+/* 저장 공통: 저장 직전 최신값 재조회 → 이미 저장됐으면 건너뜀, 내용이 이미 있으면 휴가는 건너뜀, 남이 먼저 고친 칸은 물어봄 */
+async function savePendingCore(c){
+  var date = c.date, btn = c.btn;
   if(dateFuture(date)){ await tell("오늘 이후 날짜는 저장할 수 없습니다."); return; }
-  var lvRows = pendingLeaveRows(), items = Object.keys(S.pending).map(function(k){ return S.pending[k]; });
+  var lvRows = c.leaveRows(), items = Object.keys(c.P).map(function(k){ return c.P[k]; });
   if(!lvRows.length && !items.length) return;
   var q = lvRows.length? "승인된 휴가 "+lvRows.length+"건을 내용칸에 저장하시겠습니까?\n(저장 직전에 최신 값을 다시 확인하고, 이미 내용이 적힌 칸은 건너뜁니다)" : items.length+"건의 변경사항을 저장하시겠습니까?\n(저장 직전에 최신 값을 다시 확인합니다)";
   if(!(await ask(q))) return;
   btn.disabled = true;
-  var fresh;
-  try{ fresh = await freshSheetRows(); }
-  catch(e){ updatePendingUi(); await tell("저장 직전에 최신 값을 다시 불러오지 못해 저장을 중단했습니다.\n(아무것도 저장되지 않았습니다)\n"+(e.message||e)); return; }
+  var fresh, byId = {};
+  c.allRows().forEach(function(r){ if(r.schedule_id!=null) byId[r.schedule_id] = r; });
+  try{
+    var sc = []; lvRows.forEach(function(r){ sc.push(c.scopeOf(r)); }); items.forEach(function(it){ var r = byId[it.schedule_id]; if(r) sc.push(c.scopeOf(r)); });
+    fresh = await freshByScopes(date, sc);
+  }catch(e){ c.updUi(); await tell("저장 직전에 최신 값을 다시 불러오지 못해 저장을 중단했습니다.\n(아무것도 저장되지 않았습니다)\n"+(e.message||e)); return; }
   var jobs = [], cnt = {already:0, hasNote:0, gone:0, declined:0}, conflicts = [];
   lvRows.forEach(function(r){
     var f = fresh[r.schedule_id];
@@ -1207,7 +1213,7 @@ async function savePending(){
     jobs.push({r:f, name:r.name, emp_no:r.emp_no, sid:r.schedule_id, s:f.adj_start, e:f.adj_end, ot:f.overtime_minutes_raw, note:r._lvk});
   });
   items.forEach(function(it){
-    var f = fresh[it.schedule_id], base = S.base[it.schedule_id], k = it.kinds||{};
+    var f = fresh[it.schedule_id], base = c.base[it.schedule_id], k = it.kinds||{};
     if(!f || !base){ cnt.gone++; return; }
     var fs = snapRow(f), want = {s:k.time? it.adj_start : f.adj_start, e:k.time? it.adj_end : f.adj_end,
       ot:k.ot? (it.overtime_minutes==null||it.overtime_minutes===""? null : Number(it.overtime_minutes)) : fs.ot, note:k.note? String(it.note||"").trim() : fs.note};
@@ -1221,7 +1227,7 @@ async function savePending(){
     jobs.push(job);
   });
   if(conflicts.length){
-    var shown = conflicts.slice(0,8).map(function(c){ return c.name; }).join(", ")+(conflicts.length>8? " 외 "+(conflicts.length-8)+"명":"");
+    var shown = conflicts.slice(0,8).map(function(x){ return x.name; }).join(", ")+(conflicts.length>8? " 외 "+(conflicts.length-8)+"명":"");
     var ow = await ask("다른 사람이 먼저 수정한 칸이 있습니다 ("+conflicts.length+"건)\n"+shown+"\n\n내 값으로 덮어쓰시겠습니까?\n('취소'하면 이 "+conflicts.length+"건은 저장하지 않고 나머지만 저장합니다)");
     if(!ow){ jobs = jobs.filter(function(j){ return !j.clash; }); cnt.declined = conflicts.length; }
   }
@@ -1235,10 +1241,10 @@ async function savePending(){
         adjusted_start_time:hhmmToApi(j.s), adjusted_end_time:hhmmToApi(j.e),
         overtime_minutes:(j.ot==null||j.ot==="")? null : j.ot,
         adjusted_is_next_day:!!f.adjusted_is_next_day, note:j.note||null});
-      ok++; delete S.pending[j.sid];
+      ok++; delete c.P[j.sid];
     }catch(e){ fail.push(j.name+"("+j.emp_no+"): "+(e.message||e)); }
   }
-  updatePendingUi();
+  c.updUi();
   var msg = ok+"건 저장";
   if(cnt.already) msg += " · 이미 저장돼 있어 건너뜀 "+cnt.already+"건";
   if(cnt.hasNote) msg += " · 이미 내용이 적혀 있어 건너뜀 "+cnt.hasNote+"건";
@@ -1246,7 +1252,15 @@ async function savePending(){
   if(cnt.gone) msg += " · 현황표에서 사라져 건너뜀 "+cnt.gone+"건";
   if(fail.length) await tell(msg+"\n실패 "+fail.length+"건:\n- "+fail.slice(0,10).join("\n- "));
   else toast(msg);
-  await loadReport();
+  await c.reload();
+}
+function savePending(){
+  return savePendingCore({date:S.loadedDate, P:S.pending, base:S.base||{}, btn:$("rp-save"), updUi:updatePendingUi, reload:loadReport,
+    leaveRows:pendingLeaveRows, allRows:function(){ return S.sheet? S.sheet.all : []; }, scopeOf:function(){ return S.loadedOpt; }});
+}
+function mSavePending(){
+  return savePendingCore({date:M.loadedDate, P:M.pending, base:M.base||{}, btn:$("mt-save"), updUi:updateMPendingUi, reload:mLoad,
+    leaveRows:mPendingLeaveRows, allRows:function(){ return Object.keys(M.rows||{}).map(function(k){ return M.rows[k]; }); }, scopeOf:function(r){ return r._scope; }});
 }
 async function savePendingOf(P, workDate, btn, updUi, reload){
   var items = Object.keys(P).map(function(k){return P[k];});
@@ -1766,10 +1780,14 @@ var M = {leaves:[],left:[],right:[],rows:{},byKey:{},pending:{},loadedDate:"",ed
 var M_SLOT_W = [6.5,10.5,4,8.5,6.5,6.5,10.5,4,8.5,6.5];
 function trimTail(a){ a=a.slice(); while(a.length && !a[a.length-1]) a.pop(); return a; }
 function mPendingCount(){ return Object.keys(M.pending).length; }
+function mPendingLeaveRows(){
+  if(!M.loaded || !M.loadedDate) return [];
+  return Object.keys(M.rows||{}).map(function(k){ return M.rows[k]; }).filter(function(r){ return r.schedule_id!=null && lvText(r) && !M.pending[r.schedule_id]; });
+}
 function updateMPendingUi(){
-  var n = mPendingCount(), b = $("mt-save");
-  b.textContent = n? "변경사항 저장 ("+n+")" : "변경사항 저장";
-  b.disabled = !n; b.classList.toggle("primary", n>0);
+  var n = mPendingCount(), nl = mPendingLeaveRows().length, b = $("mt-save");
+  b.textContent = nl? "변경사항 저장 (휴가 "+nl+"건"+(n? " · 수정 "+n+"건":"")+")" : (n? "변경사항 저장 ("+n+")" : "변경사항 저장");
+  b.disabled = !(n||nl); b.classList.toggle("primary", n>0||nl>0);
 }
 function mLayout(items){
   var ids = items.map(function(it){ return String(it.employee_id); });
@@ -1836,11 +1854,14 @@ async function mLoad(){
     });
   });
   M.leaves.sort(function(a,b){ return String(a.name).localeCompare(String(b.name)); });
-  var real = []; M.rows = {}; M.byKey = {};
+  var real = []; M.rows = {}; M.byKey = {}; M.base = {};
+  var lvKind = {}; M.leaves.forEach(function(l){ if(l.key && !lvKind[l.key]) lvKind[l.key] = cleanNote(l.kind||"휴가"); });
   items.forEach(function(it){
     var eid = String(it.employee_id), hit = found[eid], d;
     if(hit){
       d = reportRowToDict(hit[1], hit[0], classifyStrict(hit[0])||"미분류"); d.dept = it.dept_name||hit[0]; real.push(d);
+      d._lvk = lvKind[String(d.emp_no||"").trim()]||""; d._scope = {department_id:String(it.scope_id), include_descendants:it.include_desc!==false};
+      if(d.schedule_id!=null) M.base[d.schedule_id] = snapRow(d);
     } else {
       var failed = !!errors[String(it.scope_id)+"|"+(it.include_desc!==false)];
       var msg = failed? "조회 실패(범위 오류)" : "해당일 기록 없음";
@@ -1852,7 +1873,7 @@ async function mLoad(){
   markBeaconGaps(real, date); markMissingSelf(real, date);
   var bad = real.filter(function(d){ return d.bc_in_bad||d.bc_out_bad; }).length, nerr = Object.keys(errors).length;
   M.summary = items.length+"명 · "+date+(bad? " · 확인 필요 "+bad+"명(빨간 글씨)":"")+(nerr? " · 조회 실패 범위 "+nerr+"개":"")+(lvFail? " · 휴가자 조회 실패":"");
-  drawMaster(); mInfo();
+  updateMPendingUi(); drawMaster(); mInfo();
 }
 function drawMaster(){ drawMaster_(); autoFit($("msheet")); }
 function drawMaster_(){
@@ -2199,13 +2220,15 @@ $("mt-add").onclick = mAddDialog;
 $("mt-seat").onclick = mToggleSeat;
 $("mt-seatcancel").onclick = function(){ if(M.editing) mEndSeat(); };
 $("mt-del").onclick = mRemove;
-$("mt-save").onclick = function(){ savePendingOf(M.pending, M.loadedDate, $("mt-save"), updateMPendingUi, mLoad); };
+$("mt-save").onclick = mSavePending;
 $("msheet").addEventListener("click", function(e){
   var td = e.target.closest("td"); if(!td||!td.dataset.key||M.editing) return;
   var r = M.byKey[td.dataset.key]; if(!r) return;
   if(td.classList.contains("nm")){ M.sel = td.dataset.key; document.querySelectorAll("#msheet td.nm.sel").forEach(function(x){x.classList.remove("sel");}); td.classList.add("sel"); return; }
   if(!canEdit() || r.schedule_id==null) return;
   if(dateFuture(M.loadedDate)){ toast("오늘 이후 날짜는 입력할 수 없습니다"); return; }
+  var mnl = mPendingLeaveRows().length;
+  if(mnl){ toast("승인된 휴가 "+mnl+"건을 먼저 저장해 주세요 (아래 '변경사항 저장 (휴가 "+mnl+"건)')"); return; }
   var k = td.dataset.k;
   if(k==="time") editTime(r); else if(k==="ot"||k==="note") editText(r,k);
 });
