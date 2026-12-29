@@ -403,7 +403,7 @@ header.top{padding:6px 10px}
 <script>
 "use strict";
 /* ───────── 상수 ───────── */
-var APP_VERSION = "mobile 2.7";
+var APP_VERSION = "mobile 2.8";
 var APP_NUM = 7;  // 원격 중지 스위치(minVersion) 비교용
 var SWITCH_URL = "https://raw.githubusercontent.com/sdypaperbanwol/attendance-switch/main/status.json";
 var GUIDES = {1:"https://sdypaperbanwol.github.io/material-form-banwol-/dyworks-guide.html", 2:"https://sdypaperbanwol.github.io/material-form-banwol-/banwol-attendance-guide.html"};
@@ -791,9 +791,18 @@ function needsSelf(r){
   var worked = ["check_in","check_out","adj_start","adj_end"].some(function(k){ var v=r[k]; return v!=="-"&&v!==""&&v!=null; });
   return worked && r.dept_confirm!=="완료";
 }
+/* 근무가 끝났는가: 퇴근 기록이 있거나, 수정퇴근 시각이 지났을 때 (야간조는 다음 날 기준). 끝나기 전엔 본인확인을 요구하지 않음 */
+function shiftEnded(r, workDate){
+  var has = function(v){ return v!=="-" && v!=="" && v!=null; };
+  if(has(r.check_out)) return true;
+  var aS = hhmmToMin(r.adj_start), aE = hhmmToMin(r.adj_end), pp = String(workDate||"").split("-");
+  if(aE===null || pp.length!==3) return false;
+  var endMs = new Date(+pp[0],+pp[1]-1,+pp[2]).getTime()+aE*60000+((r.adjusted_is_next_day || (aS!==null && aE<=aS))? 86400000 : 0);
+  return Date.now() >= endMs;
+}
 function markMissingSelf(rows, workDate){
   if(!workDate || workDate >= ymd(new Date())) return 0;
-  var n=0; rows.forEach(function(r){ if(needsSelf(r)){ r.need_self=true; n++; } }); return n;
+  var n=0; rows.forEach(function(r){ if(needsSelf(r) && shiftEnded(r, workDate)){ r.need_self=true; n++; } }); return n;
 }
 function markBeaconGaps(rows, workDate){
   var now = new Date(), m = workDate.match(/^(\d{4})-(\d\d)-(\d\d)$/); if(!m) return 0;
@@ -1289,7 +1298,7 @@ async function deptConfirm(){
   if(!canConfirm()){ await tell("부서 확인 권한이 없습니다."); return; }
   if(pendingCount()){ await tell("저장하지 않은 변경사항이 있습니다. 먼저 '변경사항 저장'을 눌러 주십시오."); return; }
   var past = S.loadedDate < ymd(new Date());
-  var miss = past? S.sheet.all.filter(needsSelf).map(function(r){return r.name;}) : [];
+  var miss = past? S.sheet.all.filter(function(r){ return needsSelf(r) && shiftEnded(r, S.loadedDate); }).map(function(r){return r.name;}) : [];
   if(miss.length){
     var shown = miss.slice(0,8).join(", ")+(miss.length>8?" 외 "+(miss.length-8)+"명":"");
     if(!(await ask("본인확인이 안 된 사람이 "+miss.length+"명 있습니다.\n("+shown+")\n\n그래도 진행하시겠습니까?"))) return;
@@ -2465,7 +2474,7 @@ async function smsCollect(date){
       var aS = hhmmToMin(d.adj_start), aE = hhmmToMin(d.adj_end), nowMs = Date.now(), pp = date.split("-"), baseMs = new Date(+pp[0],+pp[1]-1,+pp[2]).getTime();
       var endMs = aE===null? 0 : baseMs+aE*60000+((d.adjusted_is_next_day || (aS!==null && aE<=aS))? 86400000 : 0);
       var im = aS!==null && !has(d.check_in) && nowMs > baseMs+aS*60000+BEACON_TOL*60000;
-      var om = aE!==null && !has(d.check_out) && nowMs >= endMs, sm = past && needsSelf(d);
+      var om = aE!==null && !has(d.check_out) && nowMs >= endMs, sm = past && needsSelf(d) && shiftEnded(d, date);
       if(!im && !om && !sm) return;
       var kind = im&&om? "both" : (im? "in" : (om? "out" : "sign")), why = [];
       if(im) why.push("출근 누락(수정 "+smsHM(d.adj_start)+")");
