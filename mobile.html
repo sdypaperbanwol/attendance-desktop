@@ -401,7 +401,7 @@ header.top{padding:6px 10px}
 <script>
 "use strict";
 /* ───────── 상수 ───────── */
-var APP_VERSION = "mobile 1.8";
+var APP_VERSION = "mobile 1.9";
 var APP_NUM = 7;  // 원격 중지 스위치(minVersion) 비교용
 var SWITCH_URL = "https://raw.githubusercontent.com/sdypaperbanwol/attendance-switch/main/status.json";
 var GUIDES = {1:"https://sdypaperbanwol.github.io/material-form-banwol-/dyworks-guide.html", 2:"https://sdypaperbanwol.github.io/material-form-banwol-/banwol-attendance-guide.html"};
@@ -1065,7 +1065,7 @@ async function editTime(r){
   var tOpts = '<option value="">목록</option>'; for(var th=0; th<24; th++){ ["00"].forEach(function(mm){ var hh=(th<10?"0":"")+th; tOpts += '<option value="'+hh+mm+'">'+hh+':'+mm+'</option>'; }); }
   wrap.innerHTML = '<div class="row"><label style="width:auto;min-width:72px;white-space:nowrap">수정출근</label><input type="text" id="e1" size="8" style="text-align:center"> <select id="e1s" style="width:78px">'+tOpts+'</select></div>'+
     '<div class="row"><label style="width:auto;min-width:72px;white-space:nowrap">수정퇴근</label><input type="text" id="e2" size="8" style="text-align:center"> <select id="e2s" style="width:78px">'+tOpts+'</select></div>'+
-    '<div class="mute">목록(1시간 단위)에서 고르거나 숫자 4자리로 직접 입력 (예: 0830, 1700) · 둘 다 비우면 수정값 삭제</div>';
+    '<div class="mute">목록(1시간 단위)에서 고르거나 숫자 4자리로 직접 입력 (예: 0830, 1700) · 수정출근만 먼저 입력해도 됩니다 (수정퇴근은 출근과 함께) · 둘 다 비우면 수정값 삭제</div>';
   ["e1","e2"].forEach(function(id){ var el = wrap.querySelector("#"+id); el.maxLength = 4; el.inputMode = "numeric"; el.oninput = function(){ var v = this.value.replace(/[^0-9]/g,"").slice(0,4); if(v!==this.value) this.value = v; }; });
   [["e1","e1s"],["e2","e2s"]].forEach(function(p){ wrap.querySelector("#"+p[1]).onchange = function(){ if(this.value){ wrap.querySelector("#"+p[0]).value = this.value; this.value = ""; } }; });
   var tc = timeCell(r);
@@ -1075,7 +1075,7 @@ async function editTime(r){
     beforeClose:function(v){
       if(!v) return true;
       try{ var a=normHHMM($("e1").value), b=normHHMM($("e2").value);
-        if(!!a!==!!b){ toast("수정출근·수정퇴근은 둘 다 입력하거나 둘 다 비워야 합니다"); return false; }
+        if(b && !a){ toast("수정퇴근만 따로 입력할 수 없습니다. 수정출근을 함께 입력해 주세요"); return false; }
         wrap._v=[a,b]; return true;
       }catch(e){ toast(e.message); return false; }
     }});
