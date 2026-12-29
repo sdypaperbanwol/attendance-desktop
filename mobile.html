@@ -403,7 +403,7 @@ header.top{padding:6px 10px}
 <script>
 "use strict";
 /* ───────── 상수 ───────── */
-var APP_VERSION = "mobile 2.4";
+var APP_VERSION = "mobile 2.5";
 var APP_NUM = 7;  // 원격 중지 스위치(minVersion) 비교용
 var SWITCH_URL = "https://raw.githubusercontent.com/sdypaperbanwol/attendance-switch/main/status.json";
 var GUIDES = {1:"https://sdypaperbanwol.github.io/material-form-banwol-/dyworks-guide.html", 2:"https://sdypaperbanwol.github.io/material-form-banwol-/banwol-attendance-guide.html"};
@@ -880,9 +880,12 @@ function pendingCount(){ return Object.keys(S.pending).length; }
 /* 오늘(폰/PC 시계 기준, 매번 새로 계산 — 자정이 지나도 맞음) 이후 날짜인가 */
 function dateFuture(d){ return !!d && d>ymd(new Date()); }
 /* 승인된 휴가를 내용칸에 미리 보여줄 종류 (저장 전) — 오늘·지난 날짜, 내용칸이 비어 있고, 수정 권한이 있을 때만 */
-function lvText(r){
-  if(!r || r._m || !r._lvk || String(r.note_raw||"").trim() || !canEdit() || dateFuture(S.loadedDate)) return "";
+function lvShow(r){      /* 보기용: 미래 날짜에도 연하게 보여줌 */
+  if(!r || r._m || !r._lvk || String(r.note_raw||"").trim() || !canEdit()) return "";
   return r._lvk;
+}
+function lvText(r){      /* 저장 대상: 오늘·지난 날짜만 */
+  return dateFuture(S.loadedDate)? "" : lvShow(r);
 }
 function pendingLeaveRows(){
   if(!S.sheet || !S.loadedDate) return [];
@@ -1016,7 +1019,7 @@ function rowCells(r, blk, idx, mo){
   }
   var ed = canEdit() && r.schedule_id!=null && !(mo&&mo.edit) && !dateFuture(mo&&mo.master? M.loadedDate : S.loadedDate);
   var pc = r._pcols||{};
-  var lv = lvText(r);
+  var lv = lvShow(r), lvFut = lv && dateFuture(S.loadedDate);
   var tc = timeCell(r);
   var ot = r.overtime==="-"? "" : r.overtime;
   var key = rowKey(r);
@@ -1032,7 +1035,7 @@ function rowCells(r, blk, idx, mo){
   return '<td class="nm'+(nmSel?" sel":"")+nmExtra+'" data-key="'+esc(key)+'">'+(r.late?'<span class="late" title="'+esc(r.late_info)+'">✎</span>':"")+esc(r.name)+(r.warn?' <span title="서버의 조와 확정한 자리의 조가 다름" style="color:#ea580c;font-size:11px">⚠</span>':"")+dpHtml+'</td>'+
     '<td class="tm'+(ed?"":" ro")+(pc.time?" pend":"")+lateCls+'" data-k="time" data-key="'+esc(key)+'" title="'+esc(tip)+'">'+(tc.top?'<div class="t1">'+esc(tc.top)+'</div>':"")+'<div class="t2">'+tc.bottom+'</div></td>'+
     '<td class="ot'+(ed?"":" ro")+(pc.ot?" pend":"")+lateCls+'" data-k="ot" data-key="'+esc(key)+'">'+esc(ot)+'</td>'+
-    '<td class="nt'+(ed?"":" ro")+(pc.note?" pend":"")+(lv?" lvp":"")+lateCls+'" data-k="note" data-key="'+esc(key)+'" title="'+esc(lv? "승인된 휴가 (아직 저장 전) — '변경사항 저장'을 누르면 저장됩니다" : (r.note_raw||""))+'">'+esc(r.note_raw||lv)+'</td>'+sg;
+    '<td class="nt'+(ed?"":" ro")+(pc.note?" pend":"")+(lv?" lvp":"")+lateCls+'" data-k="note" data-key="'+esc(key)+'" title="'+esc(lv? (lvFut? "승인된 휴가 (미리보기) — 오늘 이후 날짜라 저장할 수 없습니다" : "승인된 휴가 (아직 저장 전) — '변경사항 저장'을 누르면 저장됩니다") : (r.note_raw||""))+'">'+esc(r.note_raw||lv)+'</td>'+sg;
 }
 function drawSheet(){ drawSheet_(); autoFit($("sheet")); }
 function drawSheet_(){
