@@ -384,7 +384,7 @@ table.lvt td.today .dn{font-weight:bold;color:#fff;background:#2563eb;border-rad
 <script>
 "use strict";
 /* ───────── 상수 ───────── */
-var APP_VERSION = "web 3.1";
+var APP_VERSION = "web 3.2";
 var GUIDES = {1:"https://sdypaperbanwol.github.io/material-form-banwol-/dyworks-guide.html", 2:"https://sdypaperbanwol.github.io/material-form-banwol-/banwol-attendance-guide.html"};
 var MASTER_VAL = "__master__";
 var guideNo = 1;
@@ -2128,7 +2128,11 @@ async function smsCollect(date){
       if(!(x.src.all || x.src.emps[String(r.emp_no||"")])) return;
       var id = String(r.employee_id); if(seen[id]) return; seen[id] = 1;
       var d = reportRowToDict(r, g.label||"", classifyStrict(g.label||"")||"미분류");
-      var im = has(d.adj_start) && !has(d.check_in), om = has(d.adj_end) && !has(d.check_out), sm = past && needsSelf(d);
+      /* 수정출근 시각(+허용분)이 지나야 출근 누락, 수정퇴근 시각이 지나야 퇴근 누락 (야간조는 퇴근이 다음 날) */
+      var aS = hhmmToMin(d.adj_start), aE = hhmmToMin(d.adj_end), nowMs = Date.now(), pp = date.split("-"), baseMs = new Date(+pp[0],+pp[1]-1,+pp[2]).getTime();
+      var endMs = aE===null? 0 : baseMs+aE*60000+((d.adjusted_is_next_day || (aS!==null && aE<=aS))? 86400000 : 0);
+      var im = aS!==null && !has(d.check_in) && nowMs > baseMs+aS*60000+BEACON_TOL*60000;
+      var om = aE!==null && !has(d.check_out) && nowMs >= endMs, sm = past && needsSelf(d);
       if(!im && !om && !sm) return;
       var kind = im&&om? "both" : (im? "in" : (om? "out" : "sign")), why = [];
       if(im) why.push("출근 누락(수정 "+smsHM(d.adj_start)+")");
@@ -2150,7 +2154,7 @@ async function openSms(){
     '<div id="sm-bar"></div>'+
     '<div id="sm-list" style="max-height:52vh;overflow:auto;border-top:1px solid #d5dae3"></div>';
   var today = ymd(new Date()), dateEl = box.querySelector("#sm-date"), info = box.querySelector("#sm-info"), list = box.querySelector("#sm-list"), bar = box.querySelector("#sm-bar");
-  var yd = new Date(); yd.setDate(yd.getDate()-1); dateEl.value = ymd(yd); dateEl.max = today;
+  dateEl.value = today; dateEl.max = today;
   var D = {rows:[], date:""}, items = [], BUSY = false;
   function msg(t, color){ info.style.color = color||"var(--sub)"; info.textContent = t; }
   function sentOf(it){ return (S.cfg.sms_log||{})[D.date+"|"+it.row.r.employee_id]; }
@@ -2222,7 +2226,7 @@ async function openSms(){
     var d = dateEl.value; if(!/^\d{4}-\d\d-\d\d$/.test(d)) return;
     msg("조회 중..."); list.innerHTML = ""; bar.innerHTML = "";
     try{ var r = await smsCollect(d); D = {rows:r.rows, date:d}; draw();
-      msg(d+" · 해당 "+r.total+"명"+(r.errs? " · 조회 실패 범위 "+r.errs+"개":"")+(d>=today? " · 오늘은 근무 중인 사람이 섞일 수 있고 본인확인은 보지 않음":""));
+      msg(d+" · 해당 "+r.total+"명"+(r.errs? " · 조회 실패 범위 "+r.errs+"개":"")+(d>=today? " · 오늘은 수정출근·수정퇴근 시각이 지난 사람만 나오고 본인확인은 보지 않음":""));
     }catch(e){ msg("조회 실패: "+(e.message||e), "#b91c1c"); }
   }
   function shift(n){ var p = dateEl.value.split("-"); if(p.length!==3) return; var dt = new Date(+p[0],+p[1]-1,+p[2]+n); if(ymd(dt)>today) return; dateEl.value = ymd(dt); load(); }
