@@ -402,7 +402,7 @@ header.top{padding:6px 10px}
 <script>
 "use strict";
 /* ───────── 상수 ───────── */
-var APP_VERSION = "mobile 2.0";
+var APP_VERSION = "mobile 2.1";
 var APP_NUM = 7;  // 원격 중지 스위치(minVersion) 비교용
 var SWITCH_URL = "https://raw.githubusercontent.com/sdypaperbanwol/attendance-switch/main/status.json";
 var GUIDES = {1:"https://sdypaperbanwol.github.io/material-form-banwol-/dyworks-guide.html", 2:"https://sdypaperbanwol.github.io/material-form-banwol-/banwol-attendance-guide.html"};
@@ -1449,15 +1449,19 @@ async function loadRequests(){
   var st=$("rq-start").value, en=$("rq-end").value, kw=$("rq-kw").value.trim();
   if(!st||!en){ await tell("날짜 형식이 올바르지 않습니다 (YYYY-MM-DD)."); return; }
   updateScopeInfo();
+  /* 시작일~종료일은 '대상일' 기준: 서버 기간은 요청일 기준일 수 있어 넓게(시작 90일 전 ~ 종료일·오늘 중 늦은 날) 받고 대상일로 거른다 */
+  var qa = st.split("-"), qb = en.split("-"), qt = new Date(), qe0 = new Date(+qb[0], +qb[1]-1, +qb[2]); if(qt>qe0) qe0 = qt;
+  var qs = ymd(new Date(+qa[0], +qa[1]-1, +qa[2]-90)), qe = ymd(new Date(qe0.getFullYear(), qe0.getMonth(), qe0.getDate()+1));
   async function fetchOne(o){
     var all=[], page=1;
     while(page<=20){
-      var j = await api("GET","/api/requests",{page:page,size:100,department_id:o.department_id,include_descendants:String(o.include_descendants!==false),start_date:st,end_date:en});
+      var j = await api("GET","/api/requests",{page:page,size:100,department_id:o.department_id,include_descendants:String(o.include_descendants!==false),start_date:qs,end_date:qe});
       var data = j.data; if(data==null) data = Array.isArray(j)? j : [];
       all = all.concat(data);
       if(!data.length || (j.total!=null && all.length>=j.total) || data.length<100) break;
       page++;
     }
+    all = all.filter(function(r){ var d = String(r.work_date || r.created_at || r.requested_at || "").slice(0,10); return d>=st && d<=en; });
     if(kw) all = all.filter(function(r){ return String(r.emp_no||"").indexOf(kw)>=0 || String(r.employee_name||r.name||"").indexOf(kw)>=0; });
     return all;
   }
