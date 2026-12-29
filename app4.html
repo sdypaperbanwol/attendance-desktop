@@ -248,6 +248,10 @@ table.lvt td.today .dn{font-weight:bold;color:#fff;background:#2563eb;border-rad
 #wk-sim.on{background:#2563eb;color:#fff;border-color:#2563eb;font-weight:bold}
 .panes.rcol #right{display:none}
 .panes.rcol #left{flex:1}
+#splitter{flex:none;width:8px;margin:0 -5px;cursor:col-resize;border-radius:4px;align-self:stretch;position:relative;z-index:2}
+#splitter:hover,#splitter.drag{background:#93c5fd}
+.panes.rcol #splitter{display:none}
+.panes.sized #left{flex:1}
 #rcol-btn{align-self:center;flex:none;width:18px;height:72px;padding:0;border-radius:6px;font-size:11px}
 #rtabs button{cursor:grab}
 #rtabs button.dragging{opacity:.45}
@@ -329,6 +333,7 @@ table.lvt td.today .dn{font-weight:bold;color:#fff;background:#2563eb;border-rad
       </div>
     </section>
     <button id="rcol-btn" title="오른쪽 패널 접기">▶</button>
+    <div id="splitter" title="끌어서 좌우 크기 조절 (더블클릭: 기본 크기)"></div>
     <section class="pane" id="right">
       <div class="tabs" id="rtabs"><button id="tab-req" class="on">요청관리</button><button id="tab-leave">휴가 달력</button><button id="tab-cal">교대 캘린더</button></div>
       <div class="view" id="v-req">
@@ -379,7 +384,7 @@ table.lvt td.today .dn{font-weight:bold;color:#fff;background:#2563eb;border-rad
 <script>
 "use strict";
 /* ───────── 상수 ───────── */
-var APP_VERSION = "web 2.9";
+var APP_VERSION = "web 3.0";
 var GUIDES = {1:"https://sdypaperbanwol.github.io/material-form-banwol-/dyworks-guide.html", 2:"https://sdypaperbanwol.github.io/material-form-banwol-/banwol-attendance-guide.html"};
 var MASTER_VAL = "__master__";
 var guideNo = 1;
@@ -1429,6 +1434,11 @@ async function loadRequests(){
     var hint = $("rq-hint");
     if(errors.length){ hint.textContent = "⚠ 조회 실패한 범위 "+errors.length+"곳 (나머지만 표시)"; hint.classList.add("warn"); }
     else { hint.textContent = "※ 요청을 더블클릭하면 왼쪽 근태현황표에서 해당 날짜·인원으로 이동합니다."; hint.classList.remove("warn"); }
+    rows.sort(function(a,b){
+      var x=String(a.work_date||a.created_at||a.requested_at||"").slice(0,10), y=String(b.work_date||b.created_at||b.requested_at||"").slice(0,10);
+      if(x!==y) return x<y?1:-1;
+      var p=String(a.created_at||a.requested_at||""), q=String(b.created_at||b.requested_at||""); return p<q?1:(p>q?-1:0);
+    });
     S.requests = rows;
     var pend = rows.filter(function(r){return statusLabel(r)==="대기";}).length;
     var b = $("badge");
@@ -1461,12 +1471,11 @@ function renderRequests(){
     var wd = r.work_date? (r.work_date+(dowOf(r.work_date)?" ("+dowOf(r.work_date)+")":"")) : "-";
     var tr = document.createElement("tr"); tr.className="rq"+(String(S.reqSel)===String(r.id)?" sel":""); tr.dataset.id=r.id;
     tr.innerHTML =
-      '<td>'+(reqAt.length>=16? esc(reqAt.slice(5,10))+'<br>'+esc(reqAt.slice(11,16)) : esc(reqAt))+'</td>'+
+      '<td>'+esc(wd)+'</td>'+
       '<td class="nm">'+esc(r.employee_name||r.name||"-")+(r.employee_position?'<span class="sub2">'+esc(r.employee_position)+'</span>':'')+'</td>'+
       '<td title="'+esc(r.department_path||r.department_name||"")+'"><div class="clamp" style="overflow-wrap:normal;word-break:keep-all">'+esc(r.department_name||r.department_path||"-")+'</div></td>'+
       '<td>'+esc(tl)+'</td>'+
       '<td class="ct">'+esc(requestContent(r)).replace(/ · /g,'<br>')+'</td>'+
-      '<td>'+esc(wd)+'</td>'+
       '<td class="rs" title="'+esc(why)+'"><div class="clamp">'+esc(why||"-")+'</div>'+'</td>'+
       '<td class="stc"><span class="st-'+sl+'">'+sl+'</span>'+(r.processed_by_name?'<span class="sub2">'+esc(r.processed_by_name)+'</span>':'')+'</td>';
     tr.onclick = function(){ S.reqSel = r.id; renderRequests(); };
@@ -1476,7 +1485,7 @@ function renderRequests(){
   if(!n){ box.innerHTML = '<div class="empty">표시할 요청이 없습니다.</div>'; }
   else {
     var t = document.createElement("table"); t.className="rqt";
-    t.innerHTML = '<colgroup><col style="width:11%"><col style="width:12%"><col style="width:13%"><col style="width:11%"><col style="width:15%"><col style="width:13%"><col style="width:16%"><col style="width:9%"></colgroup><thead><tr><th>요청일시</th><th>이름</th><th>부서</th><th>유형</th><th>내용</th><th>대상일</th><th class="rs">사유</th><th>상태</th></tr></thead>';
+    t.innerHTML = '<colgroup><col style="width:13%"><col style="width:12%"><col style="width:14%"><col style="width:11%"><col style="width:15%"><col style="width:22%"><col style="width:13%"></colgroup><thead><tr><th>대상일</th><th>이름</th><th>부서</th><th>유형</th><th>내용</th><th class="rs">사유</th><th>상태</th></tr></thead>';
     t.appendChild(tb); box.appendChild(t);
     Array.prototype.forEach.call(tb.querySelectorAll("tr.rq"), function(tr){
       var rr = S.requests.filter(function(x){ return String(x.id)===tr.dataset.id; })[0];
@@ -2307,7 +2316,38 @@ function rcolSet(v, auto){
   RCOL = !!v;
   var pn = document.querySelector(".panes"); if(pn) pn.classList.toggle("rcol", RCOL);
   var b = $("rcol-btn"); if(b){ b.textContent = RCOL ? "◀" : "▶"; b.title = RCOL ? "오른쪽 패널 펼치기" : "오른쪽 패널 접기"; }
+  rightWApply();
 }
+/* 좌우 크기 조절: 가운데 경계를 끌면 오른쪽 패널 폭(px)이 바뀌고 저장됨. 더블클릭하면 기본 비율로 */
+function rightWClamp(w){
+  var pn = document.querySelector(".panes"), tot = pn? pn.clientWidth : 0;
+  if(tot>0) w = Math.min(w, tot-480);
+  return Math.max(320, w);
+}
+function rightWSet(w, save){
+  var pn = document.querySelector(".panes"), r = $("right"); if(!pn || !r) return;
+  w = rightWClamp(w); r.style.flex = "none"; r.style.width = Math.round(w)+"px"; pn.classList.add("sized");
+  if(save){ try{ localStorage.setItem("bwRightW", String(Math.round(w))); }catch(e){} }
+}
+function rightWApply(){
+  var w = 0; try{ w = parseInt(localStorage.getItem("bwRightW")||"0",10)||0; }catch(e){}
+  if(w>0) rightWSet(w, false);
+}
+function rightWReset(){
+  var pn = document.querySelector(".panes"), r = $("right"); if(!pn || !r) return;
+  r.style.flex = ""; r.style.width = ""; pn.classList.remove("sized");
+  try{ localStorage.removeItem("bwRightW"); }catch(e){}
+}
+(function(){
+  var sp = $("splitter"); if(!sp) return;
+  var sx = 0, sw = 0, on = false;
+  sp.addEventListener("pointerdown", function(e){ on = true; sx = e.clientX; sw = $("right").getBoundingClientRect().width; sp.classList.add("drag"); try{ sp.setPointerCapture(e.pointerId); }catch(x){} document.body.style.userSelect = "none"; e.preventDefault(); });
+  sp.addEventListener("pointermove", function(e){ if(on) rightWSet(sw - (e.clientX - sx), false); });
+  function end(e){ if(!on) return; on = false; sp.classList.remove("drag"); document.body.style.userSelect = ""; try{ sp.releasePointerCapture(e.pointerId); }catch(x){} rightWSet($("right").getBoundingClientRect().width, true); }
+  sp.addEventListener("pointerup", end); sp.addEventListener("pointercancel", end);
+  sp.addEventListener("dblclick", rightWReset);
+  window.addEventListener("resize", rightWApply);
+})();
 function wkSyncCol(){}   /* 자동 접기 없음: 가운데 ◀/▶ 버튼을 누를 때만 접고 펼침 */
 function wkModeUi(){
   $("wk-m1").classList.toggle("on", W.mode===1); $("wk-m4").classList.toggle("on", W.mode===4);
