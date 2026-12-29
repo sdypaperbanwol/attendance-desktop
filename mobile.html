@@ -404,7 +404,7 @@ header.top{padding:6px 10px}
 <script>
 "use strict";
 /* ───────── 상수 ───────── */
-var APP_VERSION = "mobile 3.0";
+var APP_VERSION = "mobile 3.1";
 var APP_NUM = 7;  // 원격 중지 스위치(minVersion) 비교용
 var SWITCH_URL = "https://raw.githubusercontent.com/sdypaperbanwol/attendance-switch/main/status.json";
 var GUIDES = {1:"https://sdypaperbanwol.github.io/material-form-banwol-/dyworks-guide.html", 2:"https://sdypaperbanwol.github.io/material-form-banwol-/banwol-attendance-guide.html"};
@@ -2423,10 +2423,9 @@ var SMS_DEF = {
   "in":"[근태] {이름}님\n{날짜} 출근 체크 누락\n출퇴근 변경 신청 부탁드립니다",
   "out":"[근태] {이름}님\n{날짜} 퇴근 체크 누락\n출퇴근 변경 신청 부탁드립니다",
   "both":"[근태] {이름}님\n{날짜} 출근·퇴근 체크 누락\n출퇴근 변경 신청 부탁드립니다",
-  "diff":"[근태] {이름}님\n{날짜} 퇴근 기록이 수정퇴근과 달라 확인이 필요합니다\n출퇴근 변경 신청 부탁드립니다",
   "sign":"[근태] {이름}님\n{날짜} 근무 확인 누락\n앱 월별보고서에서 근무 확인을 눌러주세요"
 };
-var SMS_KEYS = {"in":"sms_msg_in","out":"sms_msg_out","both":"sms_msg_both","diff":"sms_msg_diff","sign":"sms_msg_sign"};
+var SMS_KEYS = {"in":"sms_msg_in","out":"sms_msg_out","both":"sms_msg_both","sign":"sms_msg_sign"};
 function smsTpl(kind){ return String(S.cfg[SMS_KEYS[kind]]||"").trim() || SMS_DEF[kind]; }
 function smsDateKo(date){ return (+date.slice(5,7))+"월 "+(+date.slice(8,10))+"일"; }
 function smsText(kind, name, date){ return smsTpl(kind).replace(/\{이름\}/g, name).replace(/\{날짜\}/g, smsDateKo(date)); }
@@ -2521,7 +2520,8 @@ async function smsCollect(date){
       /* 퇴근 비콘이 수정퇴근과 맞지 않음 (지난 날짜만): 20분 넘게 일찍 / 60분 넘게 늦게 찍힘 */
       var bd = false; if(past && aE!==null && has(d.check_out)){ markBeaconGaps([d], date); bd = !!d.bc_out_bad; }
       if(!im && !om && !sm && !bd) return;
-      var kind = im&&om? "both" : (im? "in" : (om? "out" : (bd? "diff" : "sign"))), why = [];
+      var oo = om||bd;   /* 퇴근 불일치도 '퇴근 누락' 기본 문구로 보냄 (필요하면 목록에서 문구를 고쳐서 발송) */
+      var kind = im&&oo? "both" : (im? "in" : (oo? "out" : "sign")), why = [];
       if(im) why.push("출근 누락(수정 "+smsHM(d.adj_start)+")");
       if(om) why.push("퇴근 누락(수정 "+smsHM(d.adj_end)+")");
       if(bd) why.push("퇴근 비콘 "+d.check_out+" ≠ 수정퇴근 "+smsHM(d.adj_end));
@@ -2540,18 +2540,18 @@ async function openSmsSettings(){
     '<div class="mute" style="margin-top:6px">API 시크릿</div><input type="password" id="sms-secret" autocomplete="new-password" placeholder="'+(String(S.cfg.sms_secret||"")? "(저장됨 — 바꿀 때만 입력)":"")+'" style="width:100%;padding:7px;box-sizing:border-box">'+
     '<div class="mute" style="margin-top:6px">발신번호 (SolAPI에 등록한 번호, 숫자만)</div><input type="text" id="sms-from" inputmode="numeric">'+
     '<div class="mute" style="margin-top:10px">문구 ({이름}, {날짜} 자동 입력, 엔터로 줄바꿈, 비우면 기본 문구. 90바이트까지가 단문)</div>'+
-    [["in","출근 누락"],["out","퇴근 누락"],["both","출근·퇴근 누락"],["diff","퇴근 기록 불일치"],["sign","본인확인 누락"]].map(function(x){ return '<div class="mute" style="margin-top:4px">'+x[1]+' <button type="button" class="sms-def" data-k="'+x[0]+'" style="font-size:11px;padding:2px 6px">기본 문구 넣기</button></div><textarea id="sms-m-'+x[0]+'" rows="3" style="width:100%;box-sizing:border-box" placeholder="'+esc(SMS_DEF[x[0]])+'"></textarea>'; }).join("")+
+    [["in","출근 누락"],["out","퇴근 누락"],["both","출근·퇴근 누락"],["sign","본인확인 누락"]].map(function(x){ return '<div class="mute" style="margin-top:4px">'+x[1]+' <button type="button" class="sms-def" data-k="'+x[0]+'" style="font-size:11px;padding:2px 6px">기본 문구 넣기</button></div><textarea id="sms-m-'+x[0]+'" rows="3" style="width:100%;box-sizing:border-box" placeholder="'+esc(SMS_DEF[x[0]])+'"></textarea>'; }).join("")+
     '<div class="mute" style="margin-top:10px">연락처 (한 줄에 한 명: 사번 또는 이름, 번호. PC 설정 칸의 내용을 그대로 붙여넣어도 됩니다)</div>'+
     '<textarea id="sms-phones" rows="6" style="width:100%;box-sizing:border-box" placeholder="12345  010-1234-5678"></textarea>';
   var q = function(id){ return box.querySelector("#"+id); };
   q("sms-key").value = S.cfg.sms_key||""; q("sms-from").value = S.cfg.sms_from||""; q("sms-phones").value = S.cfg.sms_phones||"";
-  ["in","out","both","diff","sign"].forEach(function(k){ q("sms-m-"+k).value = S.cfg[SMS_KEYS[k]]||""; });
+  ["in","out","both","sign"].forEach(function(k){ q("sms-m-"+k).value = S.cfg[SMS_KEYS[k]]||""; });
   Array.prototype.forEach.call(box.querySelectorAll(".sms-def"), function(b){ b.onclick = function(){ q("sms-m-"+b.dataset.k).value = SMS_DEF[b.dataset.k]; }; });
   var r = await modal({text:"문자 설정", body:box, buttons:[{label:"닫기",value:false},{label:"저장",value:"save",primary:true}], cancelValue:false});
   if(r!=="save") return;
   var patch = {sms_key:q("sms-key").value.trim(), sms_from:q("sms-from").value.replace(/\D/g,""), sms_phones:q("sms-phones").value};
   var sec = q("sms-secret").value.trim(); if(sec) patch.sms_secret = sec;
-  ["in","out","both","diff","sign"].forEach(function(k){ patch[SMS_KEYS[k]] = q("sms-m-"+k).value.trim(); });
+  ["in","out","both","sign"].forEach(function(k){ patch[SMS_KEYS[k]] = q("sms-m-"+k).value.trim(); });
   await saveCfg(patch); toast("저장했습니다");
 }
 async function openSms(){
