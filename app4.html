@@ -384,7 +384,7 @@ table.lvt td.today .dn{font-weight:bold;color:#fff;background:#2563eb;border-rad
 <script>
 "use strict";
 /* ───────── 상수 ───────── */
-var APP_VERSION = "web 3.0";
+var APP_VERSION = "web 3.1";
 var GUIDES = {1:"https://sdypaperbanwol.github.io/material-form-banwol-/dyworks-guide.html", 2:"https://sdypaperbanwol.github.io/material-form-banwol-/banwol-attendance-guide.html"};
 var MASTER_VAL = "__master__";
 var guideNo = 1;
@@ -1619,7 +1619,7 @@ async function jumpTo(r){
 }
 
 /* ───────── 마스터 목록 ───────── */
-var M = {left:[],right:[],rows:{},byKey:{},pending:{},loadedDate:"",editing:false,work:null,sel:null,loaded:false,summary:"",serial:0};
+var M = {leaves:[],left:[],right:[],rows:{},byKey:{},pending:{},loadedDate:"",editing:false,work:null,sel:null,loaded:false,summary:"",serial:0};
 var M_SLOT_W = [6.5,10.5,4,8.5,6.5,6.5,10.5,4,8.5,6.5];
 function trimTail(a){ a=a.slice(); while(a.length && !a[a.length-1]) a.pop(); return a; }
 function mPendingCount(){ return Object.keys(M.pending).length; }
@@ -1665,10 +1665,13 @@ async function mLoad(){
   var my = ++M.serial;
   var items = masterList(), l = mLayout(items); M.left = l.left; M.right = l.right;
   M.loadedDate = date; M.loaded = true; M.pending = {}; updateMPendingUi();
-  if(!items.length){ M.rows = {}; M.byKey = {}; M.summary = ""; drawMaster(); mInfo("목록이 비어 있습니다. '사람 추가'로 이름이나 사번을 검색해서 담아 주십시오."); return; }
+  if(!items.length){ M.rows = {}; M.byKey = {}; M.leaves = []; M.summary = ""; drawMaster(); mInfo("목록이 비어 있습니다. '사람 추가'로 이름이나 사번을 검색해서 담아 주십시오."); return; }
   mInfo("조회 중...");
   var groups = {}, order = [];
   items.forEach(function(it){ var k = String(it.scope_id)+"|"+(it.include_desc!==false); if(!groups[k]){ groups[k] = {sid:String(it.scope_id),inc:it.include_desc!==false}; order.push(k); } });
+  /* 마스터 인원의 휴가: 근태 조회와 같은 범위 수만큼, 같이(병렬) 조회 */
+  var lvP = Promise.all(order.map(function(k){ var g = groups[k];
+    return fetchLeaves({department_id:g.sid,include_descendants:g.inc}, date, date).then(function(d){ return {d:d}; }, function(e){ return {err:1}; }); }));
   var results = await Promise.all(order.map(function(k){ var g = groups[k];
     return api("GET","/api/work-status/report",{work_date:date,department_id:g.sid,include_descendants:String(g.inc)})
       .then(function(j){ return {k:k,data:j.data||{}}; }, function(e){ return {k:k,err:e.message||String(e)}; }); }));
@@ -1678,6 +1681,18 @@ async function mLoad(){
     if(res.err){ errors[res.k] = res.err; return; }
     (res.data.groups||[]).forEach(function(g){ (g.rows||[]).forEach(function(r){ var id = String(r.employee_id); if(!found[id]) found[id] = [g.label||"", r]; }); });
   });
+  var lvRes = await lvP; if(my!==M.serial) return;
+  var mine = {}, lvFail = 0, lvSeen = {}; M.leaves = [];
+  items.forEach(function(it){ if(it.emp_no) mine[String(it.emp_no).trim()] = 1; });
+  lvRes.forEach(function(res){
+    if(res.err){ lvFail++; return; }
+    (res.d||[]).forEach(function(x){
+      var key = String(x.emp_no||"").trim();
+      if(String(x.leave_date||"").slice(0,10)!==date || !key || !mine[key] || lvSeen[key]) return;
+      lvSeen[key] = 1; M.leaves.push({key:key, name:x.employee_name||"", kind:x.leave_name||"휴가"});
+    });
+  });
+  M.leaves.sort(function(a,b){ return String(a.name).localeCompare(String(b.name)); });
   var real = []; M.rows = {}; M.byKey = {};
   items.forEach(function(it){
     var eid = String(it.employee_id), hit = found[eid], d;
@@ -1693,7 +1708,7 @@ async function mLoad(){
   });
   markBeaconGaps(real, date); markMissingSelf(real, date);
   var bad = real.filter(function(d){ return d.bc_in_bad||d.bc_out_bad; }).length, nerr = Object.keys(errors).length;
-  M.summary = items.length+"명 · "+date+(bad? " · 확인 필요 "+bad+"명(빨간 글씨)":"")+(nerr? " · 조회 실패 범위 "+nerr+"개":"");
+  M.summary = items.length+"명 · "+date+(bad? " · 확인 필요 "+bad+"명(빨간 글씨)":"")+(nerr? " · 조회 실패 범위 "+nerr+"개":"")+(lvFail? " · 휴가자 조회 실패":"");
   drawMaster(); mInfo();
 }
 function drawMaster(){
@@ -1716,6 +1731,7 @@ function drawMaster(){
     x += '<tr class="dr">'+fst(lc)+fst(rc)+'</tr>';
   }
   h.push(x+'</table>');
+  if(!M.editing) h.push(leaveBoxHtml(M.leaves));
   h.push('<div class="notes">* 빨간 글씨 비콘은 수정출퇴근 기준으로 확인이 필요한 것입니다 (마우스를 올리면 이유가 나옵니다).</div><div class="logo">신대양제지반월(주)</div>');
   box.innerHTML = h.join("");
   box.querySelectorAll("td.nt").forEach(function(td){ td.dataset.fit = "1"; });
