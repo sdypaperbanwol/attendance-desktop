@@ -356,6 +356,7 @@ header.top{padding:6px 10px}
       <div class="tool">
         <button id="lv-prev">◀</button><b id="lv-title" style="min-width:110px;text-align:center;font-size:15px"></b><button id="lv-next">▶</button>
         <button id="lv-today">오늘</button>
+        <select id="lv-view" title="보기 범위"><option>내 관심 목록</option><option>현재 조회범위만</option></select>
         <span class="grow"></span>
         <span class="lvlg"><i class="lvo"></i>승인된 휴가</span><span class="lvlg"><i class="lvw"></i>대기</span>
         <button id="lv-reload">새로고침</button>
@@ -403,7 +404,7 @@ header.top{padding:6px 10px}
 <script>
 "use strict";
 /* ───────── 상수 ───────── */
-var APP_VERSION = "mobile 2.8";
+var APP_VERSION = "mobile 2.9";
 var APP_NUM = 7;  // 원격 중지 스위치(minVersion) 비교용
 var SWITCH_URL = "https://raw.githubusercontent.com/sdypaperbanwol/attendance-switch/main/status.json";
 var GUIDES = {1:"https://sdypaperbanwol.github.io/material-form-banwol-/dyworks-guide.html", 2:"https://sdypaperbanwol.github.io/material-form-banwol-/banwol-attendance-guide.html"};
@@ -894,8 +895,8 @@ function lvShow(r){      /* 보기용: 미래 날짜에도 연하게 보여줌 *
   if(!r || !r._lvk || String(r.note_raw||"").trim() || !canEdit()) return "";
   return r._lvk;
 }
-function lvText(r){      /* 저장 대상: 오늘·지난 날짜만 */
-  return dateFuture(rowDate(r))? "" : lvShow(r);
+function lvText(r){      /* 자동 입력 대상: 오늘 날짜만 (지난 날짜는 직접 입력, 미래는 입력 불가) */
+  return rowDate(r)===ymd(new Date())? lvShow(r) : "";
 }
 function pendingLeaveRows(){
   if(!S.sheet || !S.loadedDate) return [];
@@ -906,9 +907,9 @@ function snapRow(r){
   return {s:r.adj_start, e:r.adj_end, ot:ot, note:String(r.note_raw||"").trim(), nd:!!r.adjusted_is_next_day};
 }
 function updatePendingUi(){
-  var n = pendingCount(), nl = pendingLeaveRows().length, b = $("rp-save");
-  b.textContent = nl? "변경사항 저장 (휴가 "+nl+"건"+(n? " · 수정 "+n+"건":"")+")" : (n? "변경사항 저장 ("+n+")" : "변경사항 저장");
-  b.disabled = !(n||nl); b.classList.toggle("primary", n>0||nl>0);
+  var n = pendingCount(), b = $("rp-save");
+  b.textContent = n? "변경사항 저장 ("+n+")" : "변경사항 저장";
+  b.disabled = !n; b.classList.toggle("primary", n>0);
 }
 async function guardedLoad(){
   if(seatBlock()){ if(S.loadedDate) $("rp-date").value = S.loadedDate; return false; }
@@ -975,6 +976,7 @@ async function loadDayLeaves(date, opt){
 async function loadReport(){
   var date = $("rp-date").value, opt = curScope();
   if(!date){ return; }
+  var skipAuto = !!S.noAuto; S.noAuto = false;
   $("sheet").innerHTML = '<div class="empty">조회 중...</div>';
   try{
     var j = await api("GET","/api/work-status/report",{work_date:date,department_id:opt.department_id,include_descendants:String(opt.include_descendants!==false)});
@@ -993,6 +995,7 @@ async function loadReport(){
     $("rp-info").textContent = opt.label+" · 대상 "+total+"명";
     $("rp-warn").textContent = (S.sheet.lateCount? "✎ 부서장 확인 후 수정 "+S.sheet.lateCount+"건" : "") + (leaveFail? " 휴가자 조회 실패" : "");
     drawSheet();
+    if(!skipAuto) await autoLeaves("s");
   }catch(e){
     $("sheet").innerHTML = '<div class="empty" style="color:var(--red)">조회에 실패했습니다.<br>'+esc(e.message||e)+'</div>';
     await tell("근태 조회에 실패했습니다.\n"+(e.message||e));
@@ -1029,7 +1032,7 @@ function rowCells(r, blk, idx, mo){
   }
   var ed = canEdit() && r.schedule_id!=null && !(mo&&mo.edit) && !dateFuture(mo&&mo.master? M.loadedDate : S.loadedDate);
   var pc = r._pcols||{};
-  var lv = lvShow(r), lvFut = lv && dateFuture(rowDate(r));
+  var lv = lvShow(r), lvFut = lv && dateFuture(rowDate(r)), lvPast = lv && !lvFut && rowDate(r)!==ymd(new Date());
   var tc = timeCell(r);
   var ot = r.overtime==="-"? "" : r.overtime;
   var key = rowKey(r);
@@ -1045,7 +1048,7 @@ function rowCells(r, blk, idx, mo){
   return '<td class="nm'+(nmSel?" sel":"")+nmExtra+'" data-key="'+esc(key)+'">'+(r.late?'<span class="late" title="'+esc(r.late_info)+'">✎</span>':"")+esc(r.name)+(r.warn?' <span title="서버의 조와 확정한 자리의 조가 다름" style="color:#ea580c;font-size:11px">⚠</span>':"")+dpHtml+'</td>'+
     '<td class="tm'+(ed?"":" ro")+(pc.time?" pend":"")+lateCls+'" data-k="time" data-key="'+esc(key)+'" title="'+esc(tip)+'">'+(tc.top?'<div class="t1">'+esc(tc.top)+'</div>':"")+'<div class="t2">'+tc.bottom+'</div></td>'+
     '<td class="ot'+(ed?"":" ro")+(pc.ot?" pend":"")+lateCls+'" data-k="ot" data-key="'+esc(key)+'">'+esc(ot)+'</td>'+
-    '<td class="nt'+(ed?"":" ro")+(pc.note?" pend":"")+(lv?" lvp":"")+lateCls+'" data-k="note" data-key="'+esc(key)+'" title="'+esc(lv? (lvFut? "승인된 휴가 (미리보기) — 오늘 이후 날짜라 저장할 수 없습니다" : "승인된 휴가 (아직 저장 전) — '변경사항 저장'을 누르면 저장됩니다") : (r.note_raw||""))+'">'+esc(r.note_raw||lv)+'</td>'+sg;
+    '<td class="nt'+(ed?"":" ro")+(pc.note?" pend":"")+(lv?" lvp":"")+lateCls+'" data-k="note" data-key="'+esc(key)+'" title="'+esc(lv? (lvFut? "승인된 휴가 (미리보기) — 오늘 이후 날짜라 입력할 수 없습니다" : (lvPast? "승인된 휴가 (미리보기) — 지난 날짜는 자동으로 입력되지 않습니다. 칸을 눌러 직접 입력하세요" : "승인된 휴가 — 조회할 때 자동으로 입력됩니다")) : (r.note_raw||""))+'">'+esc(r.note_raw||lv)+'</td>'+sg;
 }
 function drawSheet(){ drawSheet_(); autoFit($("sheet")); }
 function drawSheet_(){
@@ -1201,19 +1204,18 @@ async function freshByScopes(date, scopes){
 function sameVal(a,b){ return String(a==null?"":a)===String(b==null?"":b); }
 /* 저장 공통: 저장 직전 최신값 재조회 → 이미 저장됐으면 건너뜀, 내용이 이미 있으면 휴가는 건너뜀, 남이 먼저 고친 칸은 물어봄 */
 async function savePendingCore(c){
-  var date = c.date, btn = c.btn;
-  if(dateFuture(date)){ await tell("오늘 이후 날짜는 저장할 수 없습니다."); return; }
-  var lvRows = c.leaveRows(), items = Object.keys(c.P).map(function(k){ return c.P[k]; });
+  var date = c.date, btn = c.btn, auto = !!c.auto;
+  if(dateFuture(date)){ if(!auto) await tell("오늘 이후 날짜는 저장할 수 없습니다."); return; }
+  var lvRows = c.leaveRows(), items = auto? [] : Object.keys(c.P).map(function(k){ return c.P[k]; });
   if(!lvRows.length && !items.length) return;
   var q = lvRows.length? "승인된 휴가 "+lvRows.length+"건을 내용칸에 저장하시겠습니까?\n(저장 직전에 최신 값을 다시 확인하고, 이미 내용이 적힌 칸은 건너뜁니다)" : items.length+"건의 변경사항을 저장하시겠습니까?\n(저장 직전에 최신 값을 다시 확인합니다)";
-  if(!(await ask(q))) return;
-  btn.disabled = true;
+  if(!auto){ if(!(await ask(q))) return; btn.disabled = true; }
   var fresh, byId = {};
   c.allRows().forEach(function(r){ if(r.schedule_id!=null) byId[r.schedule_id] = r; });
   try{
     var sc = []; lvRows.forEach(function(r){ sc.push(c.scopeOf(r)); }); items.forEach(function(it){ var r = byId[it.schedule_id]; if(r) sc.push(c.scopeOf(r)); });
     fresh = await freshByScopes(date, sc);
-  }catch(e){ c.updUi(); await tell("저장 직전에 최신 값을 다시 불러오지 못해 저장을 중단했습니다.\n(아무것도 저장되지 않았습니다)\n"+(e.message||e)); return; }
+  }catch(e){ c.updUi(); if(auto){ toast("휴가 자동 입력을 못 했습니다 (최신 값 확인 실패)"); return; } await tell("저장 직전에 최신 값을 다시 불러오지 못해 저장을 중단했습니다.\n(아무것도 저장되지 않았습니다)\n"+(e.message||e)); return; }
   var jobs = [], cnt = {already:0, hasNote:0, gone:0, declined:0}, conflicts = [];
   lvRows.forEach(function(r){
     var f = fresh[r.schedule_id];
@@ -1254,6 +1256,12 @@ async function savePendingCore(c){
     }catch(e){ fail.push(j.name+"("+j.emp_no+"): "+(e.message||e)); }
   }
   c.updUi();
+  if(auto){
+    if(fail.length) toast("휴가 "+ok+"건 입력 · 실패 "+fail.length+"건 ("+String(fail[0]).slice(0,60)+")");
+    else if(ok) toast("휴가 "+ok+"건을 내용칸에 입력했습니다");
+    if(ok){ if(c.setNoAuto) c.setNoAuto(); await c.reload(); }
+    return;
+  }
   var msg = ok+"건 저장";
   if(cnt.already) msg += " · 이미 저장돼 있어 건너뜀 "+cnt.already+"건";
   if(cnt.hasNote) msg += " · 이미 내용이 적혀 있어 건너뜀 "+cnt.hasNote+"건";
@@ -1266,6 +1274,18 @@ async function savePendingCore(c){
 function savePending(){
   return savePendingCore({date:S.loadedDate, P:S.pending, base:S.base||{}, btn:$("rp-save"), updUi:updatePendingUi, reload:loadReport,
     leaveRows:pendingLeaveRows, allRows:function(){ return S.sheet? S.sheet.all : []; }, scopeOf:function(){ return S.loadedOpt; }});
+}
+/* 오늘 날짜를 조회하면, 수정 권한자 화면에서 내용칸이 빈 승인 휴가자를 자동으로 입력 (지난 날짜·미래 날짜는 안 함) */
+async function autoLeaves(kind){
+  try{
+    var m = kind==="m", date = m? M.loadedDate : S.loadedDate;
+    if(!date || date!==ymd(new Date()) || !canEdit()) return;
+    if(!(m? mPendingLeaveRows() : pendingLeaveRows()).length) return;
+    if(m) await savePendingCore({auto:true, date:M.loadedDate, P:M.pending, base:M.base||{}, btn:$("mt-save"), updUi:updateMPendingUi, reload:mLoad, setNoAuto:function(){ M.noAuto = true; },
+      leaveRows:mPendingLeaveRows, allRows:function(){ return Object.keys(M.rows||{}).map(function(k){ return M.rows[k]; }); }, scopeOf:function(r){ return r._scope; }});
+    else await savePendingCore({auto:true, date:S.loadedDate, P:S.pending, base:S.base||{}, btn:$("rp-save"), updUi:updatePendingUi, reload:loadReport, setNoAuto:function(){ S.noAuto = true; },
+      leaveRows:pendingLeaveRows, allRows:function(){ return S.sheet? S.sheet.all : []; }, scopeOf:function(){ return S.loadedOpt; }});
+  }catch(e){ toast("휴가 자동 입력 중 오류: "+(e.message||e)); }
 }
 function mSavePending(){
   return savePendingCore({date:M.loadedDate, P:M.pending, base:M.base||{}, btn:$("mt-save"), updUi:updateMPendingUi, reload:mLoad,
@@ -1794,9 +1814,9 @@ function mPendingLeaveRows(){
   return Object.keys(M.rows||{}).map(function(k){ return M.rows[k]; }).filter(function(r){ return r.schedule_id!=null && lvText(r) && !M.pending[r.schedule_id]; });
 }
 function updateMPendingUi(){
-  var n = mPendingCount(), nl = mPendingLeaveRows().length, b = $("mt-save");
-  b.textContent = nl? "변경사항 저장 (휴가 "+nl+"건"+(n? " · 수정 "+n+"건":"")+")" : (n? "변경사항 저장 ("+n+")" : "변경사항 저장");
-  b.disabled = !(n||nl); b.classList.toggle("primary", n>0||nl>0);
+  var n = mPendingCount(), b = $("mt-save");
+  b.textContent = n? "변경사항 저장 ("+n+")" : "변경사항 저장";
+  b.disabled = !n; b.classList.toggle("primary", n>0);
 }
 function mLayout(items){
   var ids = items.map(function(it){ return String(it.employee_id); });
@@ -1833,6 +1853,7 @@ async function mGuardedLoad(){
 async function mLoad(){
   var date = $("mt-date").value; if(!date) return;
   var my = ++M.serial;
+  var skipAuto = !!M.noAuto; M.noAuto = false;
   var items = masterList(), l = mLayout(items); M.left = l.left; M.right = l.right;
   M.loadedDate = date; M.loaded = true; M.pending = {}; updateMPendingUi();
   if(!items.length){ M.rows = {}; M.byKey = {}; M.leaves = []; M.summary = ""; drawMaster(); mInfo("목록이 비어 있습니다. '사람 추가'로 이름이나 사번을 검색해서 담아 주십시오."); return; }
@@ -1883,6 +1904,7 @@ async function mLoad(){
   var bad = real.filter(function(d){ return d.bc_in_bad||d.bc_out_bad; }).length, nerr = Object.keys(errors).length;
   M.summary = items.length+"명 · "+date+(bad? " · 확인 필요 "+bad+"명(빨간 글씨)":"")+(nerr? " · 조회 실패 범위 "+nerr+"개":"")+(lvFail? " · 휴가자 조회 실패":"");
   updateMPendingUi(); drawMaster(); mInfo();
+  if(!skipAuto && my===M.serial) await autoLeaves("m");
 }
 function drawMaster(){ drawMaster_(); autoFit($("msheet")); }
 function drawMaster_(){
@@ -2062,32 +2084,53 @@ async function leaveMaster(label){
 
 /* ───────── 휴가 달력 (승인된 휴가만, 휴가 날짜 기준 /api/leaves, 읽기 전용) ───────── */
 var LV = {year:new Date().getFullYear(), month:new Date().getMonth()+1, rows:[], key:null, sel:null, tok:0};
-function lvScopeKey(){ var o = curScope(); return String(o.department_id)+"|"+String(o.include_descendants!==false); }
+/* 휴가 달력 범위: '내 관심 목록'(★ 범위 + 마스터 목록 인원) 또는 현재 조회범위만. 관심 목록이 비면 현재 조회범위 */
+function lvInterest(){ return $("lv-view").value==="내 관심 목록" && interestSources().length>0; }
+function lvSources(){
+  if(lvInterest()) return interestSources();
+  return [{opt:curScope(), all:true, emps:{}}];
+}
+function lvScopeKey(){
+  if(lvInterest()) return "I:"+interestSources().map(function(x){ return sourceKey(x.opt.department_id,x.opt.include_descendants)+(x.all? "A" : "E"+Object.keys(x.emps).sort().join(",")); }).join(";");
+  var o = curScope(); return String(o.department_id)+"|"+String(o.include_descendants!==false);
+}
+function lvLabel(){
+  if(!lvInterest()) return curScope().label||"";
+  var s = interestSources(), nf = s.filter(function(x){return x.all;}).length, ne = masterList().length, p = [];
+  if(nf) p.push("★ 범위 "+nf+"곳"); if(ne) p.push("마스터 "+ne+"명");
+  return "내 관심 목록 ("+p.join(" · ")+")";
+}
 async function lvLoad(){
-  var o = curScope(), key = lvScopeKey()+"|"+LV.year+"-"+LV.month, tok = ++LV.tok;
+  var key = lvScopeKey()+"|"+LV.year+"-"+LV.month, tok = ++LV.tok, srcs = lvSources(), label = lvLabel();
   var st = LV.year+"-"+pad2(LV.month)+"-01", en = LV.year+"-"+pad2(LV.month)+"-"+pad2(new Date(LV.year, LV.month, 0).getDate());
   var prefix = LV.year+"-"+pad2(LV.month);
   $("lv-box").innerHTML = '<div class="empty">휴가를 불러오는 중...</div>'; $("lv-day").innerHTML = "";
   try{
-    var seen = {}, rows = [];
-    var d = await fetchLeaves(o, st, en);
-    d.forEach(function(x){
-      if(String(x.leave_date||"").indexOf(prefix)!==0 || seen[x.id]) return;
-      seen[x.id] = 1; rows.push(leaveNorm(x, o));
-    });
-    var pendFail = false;
-    try{
-      var pd = await fetchPendingLeaves(o, st, en);
-      pd.forEach(function(x){
-        if(String(x.work_date||"").indexOf(prefix)!==0 || seen["P"+x.id]) return;
+    var seen = {}, rows = [], pendFail = false, errs = [];
+    var res = await Promise.all(srcs.map(function(src){
+      return fetchLeaves(src.opt, st, en).then(function(d){
+        return fetchPendingLeaves(src.opt, st, en).then(function(pd){ return {src:src, d:d, pd:pd}; }, function(){ return {src:src, d:d, pd:[], pfail:true}; });
+      }, function(e){ return {src:src, err:e.message||String(e)}; });
+    }));
+    if(tok!==LV.tok) return;
+    res.forEach(function(r){
+      if(r.err){ errs.push((r.src.opt.label||"")+": "+r.err); return; }
+      if(r.pfail) pendFail = true;
+      var mine = function(x){ return r.src.all || r.src.emps[String(x.emp_no||"").trim()] || r.src.emps[String(x.emp_no||"")]; };
+      r.d.forEach(function(x){
+        if(String(x.leave_date||"").indexOf(prefix)!==0 || seen[x.id] || !mine(x)) return;
+        seen[x.id] = 1; rows.push(leaveNorm(x, r.src.opt));
+      });
+      r.pd.forEach(function(x){
+        if(String(x.work_date||"").indexOf(prefix)!==0 || seen["P"+x.id] || !mine(x)) return;
         seen["P"+x.id] = 1; x._lvpend = true; rows.push(x);
       });
-    }catch(e){ pendFail = true; }
-    if(tok!==LV.tok) return;
+    });
+    if(errs.length===srcs.length) throw new Error(errs.slice(0,3).join("; "));
     LV.rows = rows; LV.key = key;
     var npend = rows.filter(function(r){return r._lvpend;}).length;
-    $("lv-hint").textContent = (o.label||"")+" · 승인 "+(rows.length-npend)+"건"+(npend? " · 대기 "+npend+"건":"")+(pendFail? " · ⚠ 대기 조회 실패":"")+" · 날짜를 누르면 목록이 나옵니다.";
-    $("lv-hint").classList.remove("warn");
+    $("lv-hint").textContent = label+" · 승인 "+(rows.length-npend)+"건"+(npend? " · 대기 "+npend+"건":"")+(pendFail? " · ⚠ 대기 조회 실패":"")+(errs.length? " · ⚠ 조회 실패한 범위 "+errs.length+"곳(나머지만 표시)":"")+" · 날짜를 누르면 목록이 나옵니다.";
+    $("lv-hint").classList.toggle("warn", errs.length>0);
     var td = new Date(); LV.sel = (td.getFullYear()===LV.year && td.getMonth()+1===LV.month) ? ymd(td) : null;
     lvRender();
   }catch(e){
@@ -2160,6 +2203,7 @@ $("lv-prev").onclick = function(){ lvShift(-1); };
 $("lv-next").onclick = function(){ lvShift(1); };
 $("lv-today").onclick = function(){ var n = new Date(); LV.year = n.getFullYear(); LV.month = n.getMonth()+1; lvLoad(); };
 $("lv-reload").onclick = function(){ lvLoad(); };
+$("lv-view").onchange = function(){ lvLoad(); };
 $("tab-leave").onclick = function(){ showRight("leave"); };
 
 /* ───────── 이벤트 연결 ───────── */
@@ -2199,8 +2243,6 @@ $("sheet").addEventListener("click", function(e){
   if(td.classList.contains("nm")){ S.selEmp = td.dataset.key; document.querySelectorAll("#sheet td.nm.sel").forEach(function(x){x.classList.remove("sel");}); td.classList.add("sel"); return; }
   if(!canEdit() || r.schedule_id==null) return;
   if(dateFuture(S.loadedDate)){ toast("오늘 이후 날짜는 입력할 수 없습니다"); return; }
-  var nl = pendingLeaveRows().length;
-  if(nl){ toast("승인된 휴가 "+nl+"건을 먼저 저장해 주세요 (아래 '변경사항 저장 (휴가 "+nl+"건)')"); return; }
   var k = td.dataset.k;
   if(k==="time") editTime(r); else if(k==="ot"||k==="note") editText(r,k);
 });
@@ -2236,8 +2278,6 @@ $("msheet").addEventListener("click", function(e){
   if(td.classList.contains("nm")){ M.sel = td.dataset.key; document.querySelectorAll("#msheet td.nm.sel").forEach(function(x){x.classList.remove("sel");}); td.classList.add("sel"); return; }
   if(!canEdit() || r.schedule_id==null) return;
   if(dateFuture(M.loadedDate)){ toast("오늘 이후 날짜는 입력할 수 없습니다"); return; }
-  var mnl = mPendingLeaveRows().length;
-  if(mnl){ toast("승인된 휴가 "+mnl+"건을 먼저 저장해 주세요 (아래 '변경사항 저장 (휴가 "+mnl+"건)')"); return; }
   var k = td.dataset.k;
   if(k==="time") editTime(r); else if(k==="ot"||k==="note") editText(r,k);
 });
