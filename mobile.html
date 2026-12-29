@@ -73,6 +73,14 @@ table.tier th.bar{background:#d9d9d9;font-size:13px;height:22px}
 table.tier th.hd{background:#ececec;font-size:11px;height:19px}
 table.tier tr.dr td{height:46px}
 table.tier td.first,table.tier th.first{border-left:2px solid #111}
+table.tier.wide4 th.bar{font-size:12px}
+table.tier.wide4 th.hd{font-size:10px}
+table.tier.wide4 td{padding:1px 1px}
+table.tier.wide4 td.nm{font-size:11.5px}
+table.tier.wide4 td.tm .t1{font-size:11px;white-space:nowrap}
+table.tier.wide4 td.tm .t2{font-size:9px;white-space:nowrap}
+table.tier.wide4 td.sg{font-size:10px}
+table.tier.wide4 tr.dr td{height:42px}
 table.lvbox{margin-top:-4px}
 table.lvbox th.lvh{width:6.5%;height:auto;padding:4px 3px}
 table.lvbox td.lvl{text-align:left;padding:4px 10px;font-size:12px;line-height:1.7}
@@ -393,6 +401,7 @@ header.top{padding:6px 10px}
     <label class="o"><input type="checkbox" id="set-auto"> 비밀번호 저장 (자동 로그인)</label>
     <label class="o"><input type="checkbox" id="set-edit"> 시간·연장·내용 수정 허용</label>
     <label class="o"><input type="checkbox" id="set-appr"> 부서확인·승인 허용</label>
+    <label class="o">현황표 모양 (★ 즐겨찾기 범위만) <select id="set-wide"><option value="">기본형</option><option value="1">가로형 (A~D조 한 줄)</option></select></label>
   </div>
   <div style="color:var(--mute);font-size:11px;margin:10px 0" id="set-ver"></div>
   <button id="set-sms" hidden>문자(SolAPI) 설정...</button>
@@ -404,7 +413,7 @@ header.top{padding:6px 10px}
 <script>
 "use strict";
 /* ───────── 상수 ───────── */
-var APP_VERSION = "mobile 3.1";
+var APP_VERSION = "mobile 3.2";
 var APP_NUM = 7;  // 원격 중지 스위치(minVersion) 비교용
 var SWITCH_URL = "https://raw.githubusercontent.com/sdypaperbanwol/attendance-switch/main/status.json";
 var GUIDES = {1:"https://sdypaperbanwol.github.io/material-form-banwol-/dyworks-guide.html", 2:"https://sdypaperbanwol.github.io/material-form-banwol-/banwol-attendance-guide.html"};
@@ -879,10 +888,13 @@ function leaveBoxHtml(leaves){
   return '<table class="tier lvbox"><tr><th class="bar first lvh">휴가</th><td class="lvl">'+
     leaves.map(function(l){ return '<span class="lvi"><b>'+esc(l.name)+'</b> '+esc(l.kind)+'</span>'; }).join("")+'</td></tr></table>';
 }
+/* 가로형(설정): ★ 즐겨찾기 범위에서만 A~D조를 한 줄에 나란히 */
+function wideOn(){ return !!S.cfg.sheet_wide && favorites().indexOf((S.loadedOpt||{}).label)>=0; }
 function sheetTiers(blocks, edit){
   var t = [];
   if(edit || blocks["주간"].n>0) t.push(["주간","주간","주간",null]);
-  t.push(["A조","A","B조","B"]); t.push(["C조","C","D조","D"]);
+  if(wideOn()) t.push(["A조","A","B조","B","C조","C","D조","D"]);
+  else { t.push(["A조","A","B조","B"]); t.push(["C조","C","D조","D"]); }
   if(edit || blocks["미배치"].n>0) t.push(["미배치","미배치","",null]);
   return t;
 }
@@ -1052,12 +1064,29 @@ function rowCells(r, blk, idx, mo){
     '<td class="ot'+(ed?"":" ro")+(pc.ot?" pend":"")+lateCls+'" data-k="ot" data-key="'+esc(key)+'">'+esc(ot)+'</td>'+
     '<td class="nt'+(ed?"":" ro")+(pc.note?" pend":"")+(lv?" lvp":"")+lateCls+'" data-k="note" data-key="'+esc(key)+'" title="'+esc(lv? (lvFut? "승인된 휴가 (미리보기) — 오늘 이후 날짜라 입력할 수 없습니다" : (lvPast? "승인된 휴가 (미리보기) — 지난 날짜는 자동으로 입력되지 않습니다. 칸을 눌러 직접 입력하세요" : "승인된 휴가 — 조회할 때 자동으로 입력됩니다")) : (r.note_raw||""))+'">'+esc(r.note_raw||lv)+'</td>'+sg;
 }
+function wideTierHtml(s, bl, t, seatEd){
+  var cols = [], i; for(i=0;i<t.length;i+=2) cols.push({label:t[i], key:t[i+1]});
+  var n = Math.max.apply(null, cols.map(function(c){ return c.key? bl[c.key].n : 0; }))+1;
+  var w5 = [6,13,4.5,7,6.5], ws = []; cols.forEach(function(){ ws = ws.concat(w5); });
+  var x = '<table class="tier wide4"><colgroup>'+ws.map(function(w){return '<col style="width:'+w+'%">';}).join("")+'</colgroup>';
+  x += '<tr>'+cols.map(function(c){ return '<th class="bar first" colspan="5">'+esc(c.label)+shiftBadge(s.date,c.key)+'</th>'; }).join("")+'</tr>';
+  var hd = ["성 명","근무시간","연장","내 용","서 명"], hdh = hd.map(function(c,i){return '<th class="hd'+(i===0?" first":"")+'">'+c+'</th>';}).join("");
+  x += '<tr>'+cols.map(function(){ return hdh; }).join("")+'</tr>';
+  for(var k=0;k<n;k++){
+    x += '<tr class="dr">'+cols.map(function(c){
+      var r = (c.key && k<bl[c.key].rows.length && k<bl[c.key].n)? bl[c.key].rows[k] : null;
+      return rowCells(r,c.key,k,seatEd?{edit:true,blk:c.key}:null).replace('<td class="nm','<td class="first nm').replace('<td></td>','<td class="first"></td>');
+    }).join("")+'</tr>';
+  }
+  return x+'</table>';
+}
 function drawSheet(){ drawSheet_(); autoFit($("sheet")); }
 function drawSheet_(){
   var s = S.sheet; if(!s){ return; }
   var h = ['<div class="sh-top"><div><div class="sh-title">'+esc(s.title)+' 근태 현황</div><div class="sh-date">'+esc(dateTitle(s.date))+'</div></div>'+approvalHtml(s.approvals)+'</div>'];
   var seatEd = S.seat.editing, bl = sheetView(s, seatEd);
   sheetTiers(bl, seatEd).forEach(function(t){
+    if(t.length>4){ h.push(wideTierHtml(s, bl, t, seatEd)); return; }
     var lb=t[1], rb=t[3];
     var nl = lb? bl[lb].n:0, nr = rb? bl[rb].n:0, n = Math.max(nl,nr)+1;
     var x = '<table class="tier"><colgroup>'+[6.5,10.5,4,8.5,6.5,6.5,10.5,4,8.5,6.5].map(function(w){return '<col style="width:'+w+'%">';}).join("")+'</colgroup>';
@@ -1081,7 +1110,7 @@ function fitNotes(){ fitNotesIn($("sheet")); }
 function fitNotesIn(root){
   root.querySelectorAll("td.nt").forEach(function(td){
     if(!td.textContent) return;
-    var fs = 11; td.style.fontSize = fs+"px";
+    var fs = td.closest("table.wide4")? 10 : 11; td.style.fontSize = fs+"px";
     var wrap = document.createElement("div"); wrap.style.cssText = "overflow:hidden;max-height:44px;word-break:keep-all;display:flex;align-items:center;justify-content:center;height:44px";
     var inner = document.createElement("div"); inner.textContent = td.textContent; wrap.appendChild(inner);
     td.textContent = ""; td.appendChild(wrap);
@@ -2661,6 +2690,7 @@ function openSet(){
   var a = allow();
   $("set-auto").checked = !!S.cfg.auto; $("set-edit").checked = a.edit; $("set-appr").checked = a.approve;
   $("set-sms").hidden = !canSms();
+  $("set-wide").value = S.cfg.sheet_wide? "1" : "";
   $("setdlg").hidden = false;
 }
 $("setBtn").onclick = openSet;
@@ -2679,6 +2709,7 @@ function onAllow(){
   if(S.sheet) drawSheet(); updateReqSel();
 }
 $("set-edit").onchange = $("set-appr").onchange = onAllow;
+$("set-wide").onchange = async function(){ await saveCfg({sheet_wide: this.value==="1"}); if(S.sheet) drawSheet(); toast(this.value==="1"? "가로형: ★ 즐겨찾기한 범위에서 A~D조가 한 줄로 나옵니다" : "기본형으로 보입니다"); };
 
 /* 시작 */
 async function boot(){
