@@ -385,7 +385,7 @@ table.lvt td.today .dn{font-weight:bold;color:#fff;background:#2563eb;border-rad
 <script>
 "use strict";
 /* ───────── 상수 ───────── */
-var APP_VERSION = "web 3.4";
+var APP_VERSION = "web 3.5";
 var GUIDES = {1:"https://sdypaperbanwol.github.io/material-form-banwol-/dyworks-guide.html", 2:"https://sdypaperbanwol.github.io/material-form-banwol-/banwol-attendance-guide.html"};
 var MASTER_VAL = "__master__";
 var guideNo = 1;
@@ -397,6 +397,7 @@ var RANK_ORDER = ["사원","주임","대리","과장","차장","부장","이사"
 var ROLE_CACHE = {};
 var USERS_ROOT_DEPT_ID = "6932";
 var BEACON_TOL = 20;
+var BEACON_LATE = 60;   /* 퇴근 비콘이 수정퇴근보다 이만큼(분) 넘게 늦으면 불일치 (지난 날짜만) */
 var SHEET_BLOCKS = ["주간","A","B","C","D"];
 var SHEET_NOTES = [
   "* 교대근무자는 휴게시간을 포함하여 상기와 같이 근무했음을 확인합니다.",
@@ -813,6 +814,7 @@ function markBeaconGaps(rows, workDate){
       if(hasCo){
         var earlyBy = -signedDiff(hhmmToMin(co), aE);
         if(earlyBy>BEACON_TOL){ badOut=true; info.push("퇴근 비콘 "+co+" — 수정퇴근 "+fmtColon(r.adj_end)+"보다 "+earlyBy+"분 이름"); }
+        else if(pastDay){ var lateOut = signedDiff(hhmmToMin(co), aE); if(lateOut>BEACON_LATE){ badOut=true; info.push("퇴근 비콘 "+co+" — 수정퇴근 "+fmtColon(r.adj_end)+"보다 "+lateOut+"분 늦음"); } }
       } else if(now.getTime() >= endDt.getTime()){ badOut=true; info.push("퇴근 비콘 없음 — 수정퇴근 "+fmtColon(r.adj_end)+" 경과"); }
     } else if(pastDay && hasCi && !hasCo){ badOut=true; info.push("퇴근 비콘 없음 (출근 비콘만 있음)"); }
     if(badIn||badOut){ r.bc_in_bad=badIn; r.bc_out_bad=badOut; r.bc_info=info.join("\n"); n++; }
@@ -2209,10 +2211,11 @@ var SMS_DEF = {
   "in":"[근태] {이름}님\n{날짜} 출근 체크 누락\n출퇴근 변경 신청 부탁드립니다",
   "out":"[근태] {이름}님\n{날짜} 퇴근 체크 누락\n출퇴근 변경 신청 부탁드립니다",
   "both":"[근태] {이름}님\n{날짜} 출근·퇴근 체크 누락\n출퇴근 변경 신청 부탁드립니다",
+  "diff":"[근태] {이름}님\n{날짜} 퇴근 기록이 수정퇴근과 달라 확인이 필요합니다\n출퇴근 변경 신청 부탁드립니다",
   "sign":"[근태] {이름}님\n{날짜} 근무 확인 누락\n앱 월별보고서에서 근무 확인을 눌러주세요"
 };
-var SMS_KEYS = {"in":"sms_msg_in","out":"sms_msg_out","both":"sms_msg_both","sign":"sms_msg_sign"};
-var SMS_LABEL = {"in":"출근 누락","out":"퇴근 누락","both":"출근·퇴근 누락","sign":"본인확인 누락"};
+var SMS_KEYS = {"in":"sms_msg_in","out":"sms_msg_out","both":"sms_msg_both","diff":"sms_msg_diff","sign":"sms_msg_sign"};
+var SMS_LABEL = {"in":"출근 누락","out":"퇴근 누락","both":"출근·퇴근 누락","diff":"퇴근 기록 불일치","sign":"본인확인 누락"};
 function smsTpl(kind){ return String(S.cfg[SMS_KEYS[kind]]||"").trim() || SMS_DEF[kind]; }
 function smsDateKo(date){ return (+date.slice(5,7))+"월 "+(+date.slice(8,10))+"일"; }
 function smsText(kind, name, date){ return smsTpl(kind).replace(/\{이름\}/g, name).replace(/\{날짜\}/g, smsDateKo(date)); }
@@ -2251,10 +2254,13 @@ async function smsCollect(date){
       var endMs = aE===null? 0 : baseMs+aE*60000+((d.adjusted_is_next_day || (aS!==null && aE<=aS))? 86400000 : 0);
       var im = aS!==null && !has(d.check_in) && nowMs > baseMs+aS*60000+BEACON_TOL*60000;
       var om = aE!==null && !has(d.check_out) && nowMs >= endMs, sm = past && needsSelf(d) && shiftEnded(d, date);
-      if(!im && !om && !sm) return;
-      var kind = im&&om? "both" : (im? "in" : (om? "out" : "sign")), why = [];
+      /* 퇴근 비콘이 수정퇴근과 맞지 않음 (지난 날짜만): 20분 넘게 일찍 / 60분 넘게 늦게 찍힘 */
+      var bd = false; if(past && aE!==null && has(d.check_out)){ markBeaconGaps([d], date); bd = !!d.bc_out_bad; }
+      if(!im && !om && !sm && !bd) return;
+      var kind = im&&om? "both" : (im? "in" : (om? "out" : (bd? "diff" : "sign"))), why = [];
       if(im) why.push("출근 누락(수정 "+smsHM(d.adj_start)+")");
       if(om) why.push("퇴근 누락(수정 "+smsHM(d.adj_end)+")");
+      if(bd) why.push("퇴근 비콘 "+d.check_out+" ≠ 수정퇴근 "+smsHM(d.adj_end));
       if(sm) why.push("본인확인 누락");
       rows.push({r:d, kind:kind, why:why});
     }); });
@@ -2267,7 +2273,7 @@ async function openSms(){
   if(!interestSources().length){ await tell("관심 목록(★ 즐겨찾기 범위·마스터 목록)이 비어 있습니다."); return; }
   var box = document.createElement("div");
   box.innerHTML = '<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:6px"><button id="sm-prev" type="button">전날</button><button id="sm-today" type="button">오늘</button><button id="sm-next" type="button">다음날</button><input type="date" id="sm-date"><button id="sm-load" type="button">조회</button><span id="sm-info" style="color:var(--sub);font-size:12px"></span></div>'+
-    '<div style="color:var(--sub);font-size:12px;margin-bottom:6px">※ 마스터 목록과 ★ 즐겨찾기 범위 사람만 봅니다. 출근·퇴근 누락은 수정출근/수정퇴근을 미리 적어 둔 사람만 나옵니다. 문구는 사람마다 고쳐서 보낼 수 있고, 발송을 눌러 확인하기 전에는 나가지 않습니다.</div>'+
+    '<div style="color:var(--sub);font-size:12px;margin-bottom:6px">※ 마스터 목록과 ★ 즐겨찾기 범위 사람만 봅니다. 출근·퇴근 누락은 수정출근/수정퇴근을 미리 적어 둔 사람만 나옵니다. 지난 날짜는 퇴근 비콘이 수정퇴근보다 20분 넘게 일찍, 또는 60분 넘게 늦게 찍힌 사람도 나옵니다. 문구는 사람마다 고쳐서 보낼 수 있고, 발송을 눌러 확인하기 전에는 나가지 않습니다.</div>'+
     '<div style="display:flex;gap:8px;align-items:center;margin-bottom:6px"><label style="margin:0;font-weight:normal"><input type="checkbox" id="sm-all"> 전체 선택 (번호가 있고 아직 안 보낸 사람만)</label><span style="flex:1"></span><button id="sm-test" type="button">내 번호로 테스트 발송</button><button id="sm-send" type="button" class="primary">선택 발송</button></div>'+
     '<div id="sm-bar"></div>'+
     '<div id="sm-list" style="max-height:52vh;overflow:auto;border-top:1px solid #d5dae3"></div>';
@@ -2377,13 +2383,14 @@ async function openSettings(){
       '<div><label>출근 누락</label><br><button type="button" class="sms-def" data-k="in" style="font-size:11px;padding:2px 4px">기본 문구 넣기</button></div><textarea id="sms-m-in" rows="2" style="width:100%;box-sizing:border-box" placeholder="'+esc(SMS_DEF["in"])+'"></textarea>'+
       '<div><label>퇴근 누락</label><br><button type="button" class="sms-def" data-k="out" style="font-size:11px;padding:2px 4px">기본 문구 넣기</button></div><textarea id="sms-m-out" rows="2" style="width:100%;box-sizing:border-box" placeholder="'+esc(SMS_DEF["out"])+'"></textarea>'+
       '<div><label>출근·퇴근 누락</label><br><button type="button" class="sms-def" data-k="both" style="font-size:11px;padding:2px 4px">기본 문구 넣기</button></div><textarea id="sms-m-both" rows="2" style="width:100%;box-sizing:border-box" placeholder="'+esc(SMS_DEF["both"])+'"></textarea>'+
+      '<div><label>퇴근 기록 불일치</label><br><button type="button" class="sms-def" data-k="diff" style="font-size:11px;padding:2px 4px">기본 문구 넣기</button></div><textarea id="sms-m-diff" rows="2" style="width:100%;box-sizing:border-box" placeholder="'+esc(SMS_DEF["diff"])+'"></textarea>'+
       '<div><label>본인확인 누락</label><br><button type="button" class="sms-def" data-k="sign" style="font-size:11px;padding:2px 4px">기본 문구 넣기</button></div><textarea id="sms-m-sign" rows="2" style="width:100%;box-sizing:border-box" placeholder="'+esc(SMS_DEF["sign"])+'"></textarea></div>'+
       '<div style="color:var(--sub);font-size:12px;margin:8px 0 2px">연락처 (한 줄에 한 명: 사번 또는 이름, 번호. 엑셀에서 두 열을 복사해 붙여넣어도 됩니다)</div>'+
       '<textarea id="sms-phones" rows="5" style="width:100%;box-sizing:border-box" placeholder="12345  010-1234-5678"></textarea>' : '')+
     '<div style="color:var(--sub);font-size:12px;margin-top:10px">※ 이 PC에만 저장됩니다. 다른 PC·다른 사람은 각자 설정해야 합니다.</div>';
   if(canSms()){
     box.querySelector("#sms-key").value = S.cfg.sms_key||""; box.querySelector("#sms-from").value = S.cfg.sms_from||"";
-    box.querySelector("#sms-m-in").value = S.cfg.sms_msg_in||""; box.querySelector("#sms-m-out").value = S.cfg.sms_msg_out||""; box.querySelector("#sms-m-both").value = S.cfg.sms_msg_both||""; box.querySelector("#sms-m-sign").value = S.cfg.sms_msg_sign||"";
+    box.querySelector("#sms-m-in").value = S.cfg.sms_msg_in||""; box.querySelector("#sms-m-out").value = S.cfg.sms_msg_out||""; box.querySelector("#sms-m-both").value = S.cfg.sms_msg_both||""; box.querySelector("#sms-m-diff").value = S.cfg.sms_msg_diff||""; box.querySelector("#sms-m-sign").value = S.cfg.sms_msg_sign||"";
     box.querySelector("#sms-phones").value = S.cfg.sms_phones||"";
     Array.prototype.forEach.call(box.querySelectorAll(".sms-def"), function(b){ b.onclick = function(){ box.querySelector("#sms-m-"+b.dataset.k).value = SMS_DEF[b.dataset.k]; }; });
   }
@@ -2423,7 +2430,7 @@ async function openSettings(){
     if(canSms()){
       patch.sms_key = box.querySelector("#sms-key").value.trim(); patch.sms_from = box.querySelector("#sms-from").value.replace(/\D/g,"");
       var sec = box.querySelector("#sms-secret").value.trim(); if(sec) patch.sms_secret = sec;
-      patch.sms_msg_in = box.querySelector("#sms-m-in").value.trim(); patch.sms_msg_out = box.querySelector("#sms-m-out").value.trim(); patch.sms_msg_both = box.querySelector("#sms-m-both").value.trim(); patch.sms_msg_sign = box.querySelector("#sms-m-sign").value.trim();
+      patch.sms_msg_in = box.querySelector("#sms-m-in").value.trim(); patch.sms_msg_out = box.querySelector("#sms-m-out").value.trim(); patch.sms_msg_both = box.querySelector("#sms-m-both").value.trim(); patch.sms_msg_diff = box.querySelector("#sms-m-diff").value.trim(); patch.sms_msg_sign = box.querySelector("#sms-m-sign").value.trim();
       patch.sms_phones = box.querySelector("#sms-phones").value;
     }
     await saveCfg(patch);
