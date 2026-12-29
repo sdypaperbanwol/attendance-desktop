@@ -159,6 +159,7 @@ table.cal td.sat{color:#2563eb}table.cal td.sun{color:#dc2626}
 table.cal td.hol{text-align:left;padding-left:10px;color:#dc2626;font-weight:bold}
 table.cal td.sh span{display:inline-block;width:86%;max-width:66px;line-height:20px;border-radius:2px;font-size:12px;font-weight:bold}
 table.cal td.off{color:#64748b;font-size:12px}
+table.cal td span.cno,table.cal td.sh span.cno{display:block;width:auto;max-width:none;font-size:11px;font-weight:bold;color:#475569;line-height:14px;margin:-2px 0 3px;border-radius:0}
 .seg{display:inline-flex}.seg button{border-radius:0}.seg button:first-child{border-radius:4px 0 0 4px}.seg button:last-child{border-radius:0 4px 4px 0;margin-left:-1px}
 .seg button.on{background:#1e293b;color:#fff;border-color:#1e293b}
 #v-cal .calwrap.mon{overflow:auto}
@@ -401,7 +402,7 @@ header.top{padding:6px 10px}
 <script>
 "use strict";
 /* ───────── 상수 ───────── */
-var APP_VERSION = "mobile 1.9";
+var APP_VERSION = "mobile 2.0";
 var APP_NUM = 7;  // 원격 중지 스위치(minVersion) 비교용
 var SWITCH_URL = "https://raw.githubusercontent.com/sdypaperbanwol/attendance-switch/main/status.json";
 var GUIDES = {1:"https://sdypaperbanwol.github.io/material-form-banwol-/dyworks-guide.html", 2:"https://sdypaperbanwol.github.io/material-form-banwol-/banwol-attendance-guide.html"};
@@ -1276,6 +1277,10 @@ function shiftLabel(y, m, d, team){
   var diff = Math.round((Date.UTC(y,m-1,d)-SHIFT_REF)/86400000);
   return SHIFT_CYCLE[(((diff+SHIFT_OFFSET[team])%20)+20)%20];
 }
+function shiftNo(y,m,d,team){
+  var diff = Math.round((Date.UTC(y,m-1,d)-SHIFT_REF)/86400000);
+  return (((diff+SHIFT_OFFSET[team])%20)+20)%20+1;
+}
 var holCache = {};
 async function getHolidays(year){
   if(holCache[year]) return holCache[year];
@@ -1298,8 +1303,8 @@ function calHtml(year, hol){
     var y = dt.getFullYear(), m = dt.getMonth()+1, d = dt.getDate(), ds = ymd(dt), wd = dt.getDay(), isT = ds===today;
     var row = '<tr'+(isT?' class="today" id="cal-today"':'')+'><td class="dt">'+(isT?"● ":"")+ds+'</td><td class="'+(wd===0?"sun":(wd===6?"sat":""))+'">'+WEEKDAYS[wd]+'</td>';
     ["A","B","C","D"].forEach(function(t){
-      var l = shiftLabel(y,m,d,t);
-      row += (l==="조"||l==="야"||l==="석")? '<td class="sh"><span class="s-'+l+'">'+l+'</span></td>' : '<td class="off">'+l+'</td>';
+      var l = shiftLabel(y,m,d,t), no = (m===1&&d===1)? '<span class="cno">('+shiftNo(y,m,d,t)+')</span>' : '';
+      row += (l==="조"||l==="야"||l==="석")? '<td class="sh"><span class="s-'+l+'">'+l+'</span>'+no+'</td>' : '<td class="off">'+l+no+'</td>';
     });
     row += '<td class="hol">'+esc(hol[ds]||"")+'</td></tr>';
     h.push(row);
