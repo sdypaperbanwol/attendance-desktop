@@ -415,7 +415,7 @@ table.lvt td.today .dn{font-weight:bold;color:#fff;background:#2563eb;border-rad
 <script>
 "use strict";
 /* ───────── 상수 ───────── */
-var APP_VERSION = "web 4.1";
+var APP_VERSION = "web 4.2";
 var GUIDES = {1:"https://sdypaperbanwol.github.io/material-form-banwol-/dyworks-guide.html", 2:"https://sdypaperbanwol.github.io/material-form-banwol-/banwol-attendance-guide.html"};
 var MASTER_VAL = "__master__";
 var guideNo = 1;
@@ -3063,7 +3063,7 @@ async function erpExcel(){
   r.rows.filter(function(x){ return x.cat==="wa"; }).forEach(function(x){
     var k = x.emp+"|"+x.date+"|"+x.leave.erp; if(seen[k]) return; seen[k] = 1;
     var mt = r.meta[x.emp] || {};
-    rows.push([x.date, x.emp, x.name, x.leave.erpName||x.leave.erp, x.leave.hours||8, mt.dc||"", mt.dn||x.dept||""]);
+    rows.push([x.date, x.emp, x.name, (xl.codeValue==="name")? (x.leave.erpName||x.leave.erp) : x.leave.erp, x.leave.hours||8, mt.dc||"", mt.dn||x.dept||""]);
   });
   if(!rows.length){ await tell("WorksAdmin에만 있는 휴가가 없습니다."); return; }
   var out = [xl.keys||[], xl.head||[]];
