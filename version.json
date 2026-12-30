@@ -1,13 +1,13 @@
 {
   "proxy4": {
-    "version": "4.7",
+    "version": "4.8",
     "x64": {
       "url": "https://raw.githubusercontent.com/sdypaperbanwol/attendance-desktop/main/dist/banwol4_x64.exe",
-      "sha256": "c1d082b3f31bd413e1000292ca58132a7597b658d8df991febd0f70b58f09f08"
+      "sha256": "491e5ec11c8b3977bd1ec66c1190151d839fb36b45e017a8fc01fd4c0804e18a"
     },
     "x86": {
       "url": "https://raw.githubusercontent.com/sdypaperbanwol/attendance-desktop/main/dist/banwol4_x86.exe",
-      "sha256": "b7dedde5794ad33507ce2bbedaae4a1972be68f70f3a673c16f8553feece89ac"
+      "sha256": "0d6b4bac1e9a4a77c3c46c2e48ccd3456a4a9a44909b8dedb3a2fd413c082d5d"
     }
   }
 }
