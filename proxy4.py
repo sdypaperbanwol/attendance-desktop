@@ -30,7 +30,7 @@ import urllib.request
 import urllib.error
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-PROXY_VERSION = "4.5"
+PROXY_VERSION = "4.6"
 BASE_URL = "https://worksadmin.dygroup.co.kr"          # 근태 서버 (이 주소로만 전달한다)
 APP_URL = "https://raw.githubusercontent.com/sdypaperbanwol/attendance-desktop/main/app4.html"
 PORTS = list(range(8830, 8841))                         # 쓸 수 있는 포트 후보
@@ -995,15 +995,40 @@ def already_running():
     return None
 
 
+def _reg_browser(exe_name):
+    """윈도 레지스트리(App Paths)에 등록된 설치 경로 — 설치 위치가 달라도 찾는다"""
+    try:
+        import winreg
+    except Exception:
+        return []
+    out = []
+    for hive in (winreg.HKEY_LOCAL_MACHINE, winreg.HKEY_CURRENT_USER):
+        try:
+            with winreg.OpenKey(hive, "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\App Paths\\" + exe_name) as k:
+                v = winreg.QueryValueEx(k, "")[0]
+                if v:
+                    out.append(v)
+        except Exception:
+            pass
+    return out
+
+
 def browser_candidates():
-    c = []
-    for env in ("PROGRAMFILES", "PROGRAMFILES(X86)", "LOCALAPPDATA"):
+    chrome, edge = [], []
+    for env in ("PROGRAMFILES", "PROGRAMFILES(X86)", "LOCALAPPDATA", "PROGRAMW6432"):
         b = os.environ.get(env)
         if not b:
             continue
-        c += [os.path.join(b, "Google", "Chrome", "Application", "chrome.exe"),
-              os.path.join(b, "Microsoft", "Edge", "Application", "msedge.exe")]
-    return [x for x in c if os.path.exists(x)]
+        chrome.append(os.path.join(b, "Google", "Chrome", "Application", "chrome.exe"))
+        edge.append(os.path.join(b, "Microsoft", "Edge", "Application", "msedge.exe"))
+    chrome += _reg_browser("chrome.exe")
+    edge += _reg_browser("msedge.exe")
+    seen, res = set(), []
+    for x in chrome + edge:      # 크롬 먼저, 없을 때만 엣지
+        if x and x not in seen and os.path.exists(x):
+            seen.add(x)
+            res.append(x)
+    return res
 
 
 def open_window(url):
