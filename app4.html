@@ -335,15 +335,14 @@ table.lvt td.today .dn{font-weight:bold;color:#fff;background:#2563eb;border-rad
         <div class="tool">
           <span class="lbl">ERP 아이디</span><input type="text" id="erp-id" style="width:96px" autocomplete="off">
           <span class="lbl">비밀번호</span><input type="password" id="erp-pw" style="width:110px" autocomplete="new-password">
-          <span class="lbl">기간</span><input type="date" id="erp-start"><span>~</span><input type="date" id="erp-end">
+          <span class="lbl">근태일</span><input type="date" id="erp-start"><span>~</span><input type="date" id="erp-end">
+          <span class="lbl">사번/성명</span><input type="text" id="erp-who" style="width:110px" placeholder="비우면 전체" autocomplete="off">
           <button id="erp-run" class="primary">조회</button>
-          <button id="erp-direct" hidden disabled title="WA에만 있는 휴가를 ERP 일일근태에 바로 등록합니다(누르면 확인창이 먼저 뜹니다)">ERP 등록</button>
-          <button id="erp-reg" disabled title="ERP에만 있는 휴가를 WorksAdmin에 등록">WA 등록</button>
-          <span class="grow"></span>
-          <button id="erp-hr" title="ERP 사원명부에서 사번·성명·부서코드·부서명만 받아 이 PC에 저장합니다(다른 개인정보는 받아도 저장하지 않음)">부서정보 갱신</button>
+          <button id="erp-add" disabled title="준비 중입니다">추가</button>
+          <button id="erp-save" disabled title="체크한 행을 등록합니다. 신규·WA만 → ERP(비고 포함), ERP만 → WA (확인창이 먼저 뜹니다)">저장</button>
         </div>
         <div class="hint" id="erp-hint"></div>
-        <div class="tool" style="margin-top:0"><span id="erp-chips" style="display:flex;gap:4px"></span><input type="text" id="erp-kw" placeholder="이름·사번·부서 검색" style="width:150px"><span class="grow"></span><span id="erp-info" style="color:var(--sub)"></span></div>
+        <div class="tool" style="margin-top:0"><select id="erp-filter"></select><input type="text" id="erp-kw" placeholder="이름·사번·부서 검색" style="width:150px"><button id="erp-hr" title="ERP 사원명부에서 사번·성명·부서코드·부서명만 받아 이 PC에 저장합니다(다른 개인정보는 받아도 저장하지 않음)">부서정보 갱신</button><span class="grow"></span><span id="erp-info" style="color:var(--sub)"></span></div>
         <div class="wkwrap erpwrap" id="erp-box"><div class="empty"></div></div>
       </div>
       <div class="view" id="v-week" hidden>
@@ -415,7 +414,7 @@ table.lvt td.today .dn{font-weight:bold;color:#fff;background:#2563eb;border-rad
 <script>
 "use strict";
 /* ───────── 상수 ───────── */
-var APP_VERSION = "web 4.16";
+var APP_VERSION = "web 4.17";
 var GUIDES = {1:"https://sdypaperbanwol.github.io/material-form-banwol-/dyworks-guide.html", 2:"https://sdypaperbanwol.github.io/material-form-banwol-/banwol-attendance-guide.html"};
 var MASTER_VAL = "__master__";
 var guideNo = 1;
@@ -3006,7 +3005,6 @@ function erpShow(){
   $("tab-sheet").classList.remove("on"); $("tab-week").classList.remove("on"); $("tab-erp").classList.add("on");
   if(!$("erp-start").value){ var t = new Date(); $("erp-start").value = ymd(new Date(t.getFullYear(),t.getMonth(),1)); $("erp-end").value = ymd(new Date(t.getFullYear(),t.getMonth()+1,0)); }
   if(!$("erp-id").value) $("erp-id").value = S.cfg.erp_id||"";
-  $("erp-direct").hidden = !(erpProf() && erpProf().save);
   $("erp-hint").textContent = erpProf()? "※ ERP 비밀번호는 저장되지 않습니다. 연락처 목록에 있는 사람만 비교합니다." : "※ 먼저 설정 탭의 'ERP 연결 설정'에 연결 정보를 붙여넣어 주십시오.";
   raw("GET","/local/who",null,null,false).then(function(r){ return r.json(); }).then(function(j){ var v = String((j||{}).version||""); $("erp-hint").textContent += " · 프록시(exe) 버전 "+(v||"?")+(v && parseFloat(v)<4.8? " — 4.8 미만이라 ERP 바로 등록이 안 될 수 있습니다. 새 exe로 다시 켜 주십시오." : ""); }).catch(function(){});
   if(erpProf()) $("erp-hint").textContent += (erpHrCount()? " 저장된 부서 정보: "+erpHrCount()+"명("+(S.cfg.erp_hr_at||"")+")" : " 부서 정보가 아직 없습니다. [부서정보 갱신]를 한 번 눌러 주십시오.");
@@ -3073,6 +3071,12 @@ async function erpRun(){
     var erpRows = await erpFind(p, id, st, en);
     erpMsg("WorksAdmin 휴가 조회 중...");
     var waRows = await fetchLeaves(opt, st, en), excl = null, meta = {};
+    var who = ($("erp-who").value||"").trim();
+    if(who){
+      var Fw = p.fields;
+      erpRows = erpRows.filter(function(r){ return String(r[Fw.emp]||"").indexOf(who)>=0 || String(r[Fw.name]||"").indexOf(who)>=0; });
+      waRows = waRows.filter(function(x){ return String(x.emp_no||"").indexOf(who)>=0 || String(x.employee_name||"").indexOf(who)>=0; });
+    }
     erpRows.forEach(function(r){ var e = String(r[p.fields.emp]||""); if(e && !meta[e]) meta[e] = {dc:String(r[p.fields.deptCode||"-"]||""), dn:String(r[p.fields.dept]||"")}; });
     if(useRoster){
       var F0 = p.fields, skip = {}, mp0 = erpMaps(p);
@@ -3091,7 +3095,7 @@ async function erpRun(){
       var rid = x.waRow && x.waRow.request_id!=null? String(x.waRow.request_id) : "";
       x.reason = (rid && rsn.byId[rid]) || rsn.byKey[x.emp+"|"+x.date] || "";
     });
-    EP.res = res; EP.filter = "all"; EP.notes = {};
+    res.rows.forEach(function(x,i){ x.id = i; }); EP.res = res; EP.filter = "all"; EP.notes = {}; EP.sel = {};
     erpMsg("조회 완료: ERP "+res.erpN+"행 · WorksAdmin 휴가 "+res.waN+"건"+(excl!==null? " · 연락처 밖이라 제외 "+excl+"명" : " · 전체 비교")+" (아무것도 쓰지 않았습니다)");
   }catch(e){ if(/로그인 실패/.test(String(e.message||e))) $("erp-pw").value = ""; erpMsg(e.message||String(e), true); await tell("ERP 비교 조회에 실패했습니다.\n"+(e.message||e)); }
   finally{ EP.busy = false; $("erp-run").disabled = false; }
@@ -3101,12 +3105,12 @@ function erpNoteKey(x){ return x.emp+"|"+x.date+"|"+x.leave.erp; }
 function erpNoteVal(x){ var k = erpNoteKey(x), n = EP.notes||{}; return n[k]!==undefined? n[k] : (x.reason||""); }
 function erpDraw(){
   var box = $("erp-box"), r = EP.res;
-  ["erp-reg","erp-direct"].forEach(function(i){ $(i).disabled = !r; });
-  if(!r){ $("erp-chips").innerHTML = ""; box.innerHTML = '<div class="empty">'+(erpProf()? "'조회'를 누르면 ERP와 WorksAdmin을 같은 기간으로 조회합니다." : "ERP 연결 설정이 필요합니다.")+'</div>'; return; }
+  $("erp-save").disabled = !r;
+  if(!r){ $("erp-filter").innerHTML = ""; box.innerHTML = '<div class="empty">'+(erpProf()? "'조회'를 누르면 ERP와 WorksAdmin을 같은 기간으로 조회합니다." : "ERP 연결 설정이 필요합니다.")+'</div>'; return; }
   var cnt = {all:r.rows.length, wa:0, add:0, diff:0, same:0};
   r.rows.forEach(function(x){ cnt[x.cat]++; });
-  $("erp-chips").innerHTML = [["all","전체"],["wa","WA만"],["add","ERP만"],["diff","종류 다름"],["same","일치"]].map(function(c){
-    return '<button type="button" class="erp-chip'+(EP.filter===c[0]?" on":"")+'" data-f="'+c[0]+'">'+c[1]+' '+cnt[c[0]]+'</button>';
+  $("erp-filter").innerHTML = [["all","전체"],["wa","WA만"],["add","ERP만"],["diff","종류 다름"],["same","일치"]].map(function(c){
+    return '<option value="'+c[0]+'"'+(EP.filter===c[0]?" selected":"")+'>'+c[1]+' '+cnt[c[0]]+'</option>';
   }).join("");
   var kw = $("erp-kw").value.trim().toLowerCase();
   var list = r.rows.filter(function(x){
@@ -3115,10 +3119,16 @@ function erpDraw(){
     return true;
   });
   if(!list.length){ box.innerHTML = '<div class="empty">해당하는 항목이 없습니다.</div>'; return; }
-  box.innerHTML = '<table class="erpt"><thead><tr><th>구분</th><th>날짜</th><th>사번</th><th>이름</th><th>부서</th><th>ERP 근태</th><th>WA 종류</th><th>상세</th><th>비고</th></tr></thead><tbody>'+
+  var pp = erpProf() || {}, noteKey = (pp.fields&&pp.fields.note) || (pp.save&&pp.save.rowKeys&&pp.save.rowKeys.note) || "";
+  var act = list.filter(function(x){ return x.cat==="wa" || x.cat==="add"; });
+  var allOn = act.length>0 && act.every(function(x){ return EP.sel && EP.sel[x.id]; });
+  box.innerHTML = '<table class="erpt"><thead><tr><th><input type="checkbox" id="erp-all"'+(allOn?" checked":"")+(act.length?"":" disabled")+' title="처리할 수 있는 행 전체 선택"></th><th>구분</th><th>날짜</th><th>사번</th><th>이름</th><th>부서</th><th>ERP 근태</th><th>WA 종류</th><th>상세</th><th>비고</th></tr></thead><tbody>'+
     list.map(function(x){
       var d = x.cat==="diff"? ("ERP "+x.erpName+" / WA "+(x.waName||"-")) : "";
-      return '<tr class="erp-'+x.cat+'"><td>'+EP_LABEL[x.cat]+'</td><td>'+esc(x.date)+'</td><td>'+esc(x.emp)+'</td><td>'+esc(x.name)+'</td><td>'+esc(x.dept)+'</td><td>'+esc(x.cat==="wa"?"-":x.erpName)+'</td><td>'+esc(x.waName||"-")+'</td><td>'+esc(d)+'</td><td>'+(x.cat==="wa"? '<input type="text" class="erp-rsn" data-k="'+esc(erpNoteKey(x))+'" value="'+esc(erpNoteVal(x))+'" placeholder="없으면 직접 입력" style="width:190px">' : "")+'</td></tr>';
+      var can = x.cat==="wa" || x.cat==="add";
+      var note = x.cat==="wa"? '<input type="text" class="erp-rsn" data-k="'+esc(erpNoteKey(x))+'" value="'+esc(erpNoteVal(x))+'" placeholder="없으면 직접 입력" style="width:190px">'
+               : esc(noteKey && x.erpRow? String(x.erpRow[noteKey]||"") : "");
+      return '<tr class="erp-'+x.cat+'"><td>'+(can? '<input type="checkbox" class="erp-ck" data-id="'+x.id+'"'+(EP.sel&&EP.sel[x.id]?" checked":"")+'>' : "")+'</td><td>'+EP_LABEL[x.cat]+'</td><td>'+esc(x.date)+'</td><td>'+esc(x.emp)+'</td><td>'+esc(x.name)+'</td><td>'+esc(x.dept)+'</td><td>'+esc(x.cat==="wa"?"-":x.erpName)+'</td><td>'+esc(x.waName||"-")+'</td><td>'+esc(d)+'</td><td>'+note+'</td></tr>';
     }).join("")+'</tbody></table>';
 }
 function erpDownload(blob, name){
@@ -3127,21 +3137,21 @@ function erpDownload(blob, name){
   setTimeout(function(){ URL.revokeObjectURL(a.href); }, 10000);
 }
 /* WorksAdmin에만 있는 휴가를 ERP 일일근태에 바로 등록 (설정의 save 항목이 있을 때만 · 확인창 후 · 새 행 등록만) */
-async function erpDirect(){
+async function erpDirect(pick, quiet){
   var p = erpProf(), r = EP.res; if(!p || !r || EP.busy) return;
   var sv = p.save;
   if(!sv || !sv.path || !sv.methodKey || !sv.method || !sv.paramsKey || !sv.flagKey || !sv.flagValue || !sv.rowKeys){ await tell("ERP 연결 설정에 바로 등록(save) 항목이 없습니다."); return; }
   var id = $("erp-id").value.trim(), pw = $("erp-pw").value;
   if(!id || !pw){ await tell("ERP 아이디와 비밀번호를 입력하십시오."); return; }
   var seen = {}, cand = [];
-  r.rows.filter(function(x){ return x.cat==="wa"; }).forEach(function(x){ var k = x.emp+"|"+x.date+"|"+x.leave.erp; if(seen[k]) return; seen[k] = 1; cand.push(x); });
-  if(!cand.length){ await tell("WorksAdmin에만 있는 휴가가 없습니다."); return; }
+  (pick||r.rows).filter(function(x){ return x.cat==="wa"; }).forEach(function(x){ var k = x.emp+"|"+x.date+"|"+x.leave.erp; if(seen[k]) return; seen[k] = 1; cand.push(x); });
+  if(!cand.length){ await tell("ERP에 등록할 휴가가 없습니다."); return; }
   var hrm = S.cfg.erp_hr||{}, miss = {};
   cand.forEach(function(x){ var h = hrm[x.emp]||{}; if(!h.dc || (sv.requirePosition!==false && !h.pc)) miss[x.name] = 1; });
   if(Object.keys(miss).length){ await tell("부서·직급 정보가 없는 사람이 있습니다: "+Object.keys(miss).slice(0,8).join(", ")+"\n[부서정보 갱신]를 한 번 누른 뒤 다시 시도하십시오."); return; }
   var lines = cand.slice(0,8).map(function(x){ return x.date+" "+x.name+" "+(x.leave.erpName||x.leave.erp)+(erpNoteVal(x)? " ("+erpNoteVal(x)+")":""); });
   if(!(await ask("ERP 일일근태에 "+cand.length+"건을 새로 등록합니다.\n\n"+lines.join("\n")+(cand.length>8? "\n외 "+(cand.length-8)+"건":"")+"\n\nERP에 실제로 저장됩니다. 진행할까요?"))) return;
-  EP.busy = true; ["erp-run","erp-hr","erp-reg","erp-direct"].forEach(function(i){ $(i).disabled = true; });
+  EP.busy = true; ["erp-run","erp-hr","erp-save"].forEach(function(i){ $(i).disabled = true; });
   var done = 0, skipped = 0, notes = [], step = "로그인", todo0 = 0; EP.lastSave = "";
   try{
     erpMsg("ERP 로그인 중...");
@@ -3175,15 +3185,16 @@ async function erpDirect(){
     if(/로그인 실패/.test(String(e.message||e))) $("erp-pw").value = "";
     erpMsg(e.message||String(e), true); await tell("ERP 등록 중 오류가 났습니다. (단계: "+step+(todo0? "" : "")+")\n"+(e.message||e)+"\n\n일부는 이미 저장됐을 수 있으니 [조회]로 먼저 확인하십시오."+(EP.lastSave? "\n\n[보낸 값]\n"+EP.lastSave : "\n\n(저장 요청은 아직 보내지 않았습니다)"));
   }
-  finally{ EP.busy = false; ["erp-run","erp-hr"].forEach(function(i){ $(i).disabled = false; }); }
-  erpRun();
+  finally{ EP.busy = false; ["erp-run","erp-hr"].forEach(function(i){ $(i).disabled = false; }); $("erp-save").disabled = !EP.res; }
+  if(!quiet) erpRun();
+  return true;
 }
-async function erpRegister(){
-  var p = erpProf(), r = EP.res; if(!p || !r) return;
-  var add = r.rows.filter(function(x){ return x.cat==="add"; });
-  if(!add.length){ await tell("ERP에만 있는 휴가가 없습니다."); return; }
+async function erpRegister(pick, quiet){
+  var p = erpProf(), r = EP.res; if(!p || !r || EP.busy) return;
+  var add = (pick||r.rows).filter(function(x){ return x.cat==="add"; });
+  if(!add.length){ await tell("WA에 등록할 휴가가 없습니다."); return; }
   if(!(await ask("ERP에만 있는 휴가 "+add.length+"건을 WorksAdmin에 등록합니다.\n(ERP에는 아무것도 쓰지 않습니다)\n\n진행할까요?"))) return;
-  EP.busy = true; $("erp-reg").disabled = true;
+  EP.busy = true; $("erp-save").disabled = true;
   var ok = 0, dup = 0, fail = 0, notes = [], repCache = {};
   try{
     for(var i=0;i<add.length;i++){
@@ -3225,14 +3236,32 @@ async function erpRegister(){
       rs.forEach(function(x){ var e = String(r.ids[x.emp]); if(cr.indexOf(e)>=0) ok++; else if(dp.indexOf(e)>=0) dup++; else { fail++; notes.push(x.date+" "+x.name+": 등록되지 않음(권한 없음 등)"); } });
     }
   }catch(e){ notes.push(e.message||String(e)); fail++; }
-  EP.busy = false; $("erp-reg").disabled = !EP.res;
-  await tell("WorksAdmin 휴가 등록 결과\n등록됨 "+ok+"건 · 이미 있음 "+dup+"건 · 실패 "+fail+"건"+(notes.length? "\n\n"+notes.slice(0,8).join("\n")+(notes.length>8? "\n…":"") : "")+"\n\n[조회]를 다시 눌러 확인하십시오.");
+  EP.busy = false; $("erp-save").disabled = !EP.res;
+  await tell("WorksAdmin 휴가 등록 결과\n등록됨 "+ok+"건 · 이미 있음 "+dup+"건 · 실패 "+fail+"건"+(notes.length? "\n\n"+notes.slice(0,8).join("\n")+(notes.length>8? "\n…":"") : "")+(quiet? "" : "\n\n[조회]를 다시 눌러 확인하십시오."));
+  if(!quiet) erpRun();
+  return true;
 }
 $("tab-erp").onclick = async function(){ if(WKON && W.sim.on){ if(!(await wkSimLeave())) return; } erpShow(); };
-$("erp-run").onclick = erpRun; $("erp-hr").onclick = erpHrRefresh; $("erp-reg").onclick = erpRegister;
+async function erpSave(){
+  var r = EP.res; if(!r || EP.busy) return;
+  var sel = r.rows.filter(function(x){ return EP.sel && EP.sel[x.id]; });
+  if(!sel.length){ await tell("저장할 행을 먼저 체크하십시오.\n(WA만 → ERP에 등록, ERP만 → WA에 등록)"); return; }
+  var toErp = sel.filter(function(x){ return x.cat==="wa"; }), toWa = sel.filter(function(x){ return x.cat==="add"; });
+  var did = false;
+  if(toErp.length && await erpDirect(toErp, true)) did = true;
+  if(toWa.length && await erpRegister(toWa, true)) did = true;
+  if(did) erpRun();
+}
+$("erp-run").onclick = erpRun; $("erp-hr").onclick = erpHrRefresh; $("erp-save").onclick = erpSave;
 $("erp-kw").oninput = erpDraw;
-$("erp-chips").onclick = function(e){ var b = e.target.closest(".erp-chip"); if(!b) return; EP.filter = b.dataset.f; erpDraw(); };
-$("erp-direct").onclick = erpDirect;
+$("erp-filter").onchange = function(){ EP.filter = this.value; erpDraw(); };
+$("erp-who").onkeydown = function(e){ if(e.key==="Enter") erpRun(); };
+$("erp-box").addEventListener("change", function(e){
+  var t = e.target; if(!t || !t.classList) return; EP.sel = EP.sel||{};
+  if(t.classList.contains("erp-ck")){ if(t.checked) EP.sel[t.getAttribute("data-id")] = 1; else delete EP.sel[t.getAttribute("data-id")];
+    var cks = $("erp-box").querySelectorAll(".erp-ck"), al = $("erp-all"); if(al) al.checked = cks.length>0 && Array.prototype.every.call(cks, function(c){ return c.checked; }); }
+  else if(t.id==="erp-all"){ $("erp-box").querySelectorAll(".erp-ck").forEach(function(c){ if(t.checked) EP.sel[c.getAttribute("data-id")] = 1; else delete EP.sel[c.getAttribute("data-id")]; }); erpDraw(); }
+});
 $("erp-pw").onkeydown = function(e){ if(e.key==="Enter") erpRun(); };
 $("erp-box").addEventListener("input", function(e){ var t = e.target; if(t && t.classList && t.classList.contains("erp-rsn")){ EP.notes = EP.notes||{}; EP.notes[t.getAttribute("data-k")] = t.value; } });
 $("helpBtn").onclick = openHelp;
