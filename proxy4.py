@@ -30,7 +30,7 @@ import urllib.request
 import urllib.error
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-PROXY_VERSION = "4.6"
+PROXY_VERSION = "4.7"
 BASE_URL = "https://worksadmin.dygroup.co.kr"          # 근태 서버 (이 주소로만 전달한다)
 APP_URL = "https://raw.githubusercontent.com/sdypaperbanwol/attendance-desktop/main/app4.html"
 PORTS = list(range(8830, 8841))                         # 쓸 수 있는 포트 후보
@@ -381,11 +381,16 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(400, json.dumps({"message": "요청 경로가 올바르지 않습니다."}, ensure_ascii=False))
         if not isinstance(fields, dict) or len(fields) > 30:
             return self._send(400, json.dumps({"message": "요청 내용이 올바르지 않습니다."}, ensure_ascii=False))
+        sv = _erp_save_rule()
+        is_save = _erp_save_ok(sv, path, fields)
         for k, v in fields.items():
-            if not isinstance(v, str) or len(v) > 4000:
+            lim = 100000 if (is_save and k == sv["paramsKey"]) else 4000
+            if not isinstance(v, str) or len(v) > lim:
                 return self._send(400, json.dumps({"message": "요청 내용이 올바르지 않습니다."}, ensure_ascii=False))
+            if is_save and k == sv["methodKey"]:
+                continue
             if len(v) <= 30 and _ERP_BLOCK.match(v.strip()):
-                return self._send(403, json.dumps({"message": "조회·로그인 외의 요청은 허용되지 않습니다."}, ensure_ascii=False))
+                return self._send(403, json.dumps({"message": "허용되지 않는 요청입니다(조회·로그인과 설정에 지정한 등록 요청만 가능)."}, ensure_ascii=False))
         try:
             base = _erp_base()
         except ValueError as e:
@@ -410,7 +415,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(502, json.dumps({"message": "사내 시스템에 연결할 수 없습니다(회사망인지 확인): %s" % e}, ensure_ascii=False))
             finally:
                 _erp["last"] = time.time()
-        log("사내 시스템 요청 %s → %s" % (path, code))
+        log("사내 시스템 요청 %s → %s%s" % (path, code, " (등록)" if is_save else ""))
         self._send(code, body, ctype)
 
     def _rows_xlsx(self, data):
@@ -470,6 +475,32 @@ _erp = {"op": None, "base": None, "last": 0.0}
 def _erp_reset():
     _erp["op"] = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
     _erp["base"] = None
+
+
+def _erp_save_rule():
+    """설정(erp_profile.save)에 적어 둔 '등록 요청 1종류'만 허용하기 위한 규칙. 없으면 저장 성격 요청은 전부 막힌다."""
+    prof = read_json(CONFIG_FILE).get("erp_profile")
+    sv = (prof or {}).get("save") if isinstance(prof, dict) else None
+    if not isinstance(sv, dict):
+        return None
+    need = ("path", "methodKey", "method", "paramsKey", "flagKey", "flagValue")
+    if any(not isinstance(sv.get(k), str) or not sv.get(k) for k in need):
+        return None
+    return sv
+
+
+def _erp_save_ok(sv, path, fields):
+    """허용 조건: 지정한 경로 + 지정한 요청 이름 + 행이 1~maxRows개 + 모든 행이 '새로 등록' 표시(수정·삭제 불가)"""
+    if sv is None or path != sv["path"] or fields.get(sv["methodKey"]) != sv["method"]:
+        return False
+    try:
+        rows = json.loads(fields.get(sv["paramsKey"]) or "")
+    except Exception:
+        return False
+    mx = min(int(sv.get("maxRows") or 50), 200)
+    if not isinstance(rows, list) or not (1 <= len(rows) <= mx):
+        return False
+    return all(isinstance(r, dict) and r.get(sv["flagKey"]) == sv["flagValue"] for r in rows)
 
 
 def _erp_base():
