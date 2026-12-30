@@ -415,7 +415,7 @@ table.lvt td.today .dn{font-weight:bold;color:#fff;background:#2563eb;border-rad
 <script>
 "use strict";
 /* ───────── 상수 ───────── */
-var APP_VERSION = "web 4.11";
+var APP_VERSION = "web 4.12";
 var GUIDES = {1:"https://sdypaperbanwol.github.io/material-form-banwol-/dyworks-guide.html", 2:"https://sdypaperbanwol.github.io/material-form-banwol-/banwol-attendance-guide.html"};
 var MASTER_VAL = "__master__";
 var guideNo = 1;
@@ -3198,6 +3198,7 @@ async function erpDirect(){
     for(var i=0;i<rows.length;i+=size){
       erpMsg("ERP에 등록 중... ("+Math.min(i+size,rows.length)+"/"+rows.length+")");
       var form = Object.assign({}, sv.form||{}); form[sv.methodKey] = sv.method; form[sv.paramsKey] = JSON.stringify(rows.slice(i,i+size));
+      EP.lastSave = form[sv.paramsKey];
       await erpCall(sv.path, form);
     }
     erpMsg("등록 확인 중...");
@@ -3207,7 +3208,7 @@ async function erpDirect(){
     await tell("ERP 등록 결과\n확인됨 "+done+"건 · 이미 있어서 건너뜀 "+skipped+"건 · 확인 안 됨 "+notes.length+"건"+(notes.length? "\n\n"+notes.slice(0,10).join("\n")+"\n\nERP 화면에서 직접 확인해 주십시오." : ""));
   }catch(e){
     if(/로그인 실패/.test(String(e.message||e))) $("erp-pw").value = "";
-    erpMsg(e.message||String(e), true); await tell("ERP 등록 중 오류가 났습니다.\n"+(e.message||e)+"\n\n일부는 이미 저장됐을 수 있으니 [조회·비교]로 먼저 확인하십시오.");
+    erpMsg(e.message||String(e), true); await tell("ERP 등록 중 오류가 났습니다.\n"+(e.message||e)+"\n\n일부는 이미 저장됐을 수 있으니 [조회·비교]로 먼저 확인하십시오."+(EP.lastSave? "\n\n[보낸 값]\n"+EP.lastSave : ""));
   }
   finally{ EP.busy = false; ["erp-run","erp-hr"].forEach(function(i){ $(i).disabled = false; }); }
   erpRun();
