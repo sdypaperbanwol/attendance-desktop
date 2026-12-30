@@ -413,7 +413,7 @@ header.top{padding:6px 10px}
 <script>
 "use strict";
 /* ───────── 상수 ───────── */
-var APP_VERSION = "mobile 3.2";
+var APP_VERSION = "mobile 3.3";
 var APP_NUM = 7;  // 원격 중지 스위치(minVersion) 비교용
 var SWITCH_URL = "https://raw.githubusercontent.com/sdypaperbanwol/attendance-switch/main/status.json";
 var GUIDES = {1:"https://sdypaperbanwol.github.io/material-form-banwol-/dyworks-guide.html", 2:"https://sdypaperbanwol.github.io/material-form-banwol-/banwol-attendance-guide.html"};
@@ -734,8 +734,10 @@ function rowKey(r){ return String(r.emp_no || ("sid"+r.schedule_id)); }
 function bucketRows(data){
   var b = {"주간":[],A:[],B:[],C:[],D:[],"미분류":[]};
   (data.groups||[]).forEach(function(g){
-    var label = g.label||"", strict = classifyStrict(label);
+    var label = g.label||"", gstrict = classifyStrict(label);
     (g.rows||[]).forEach(function(r){
+      /* '휴가' 같은 별도 그룹으로 내려온 사람은 본래 조(template_name)로 판단 */
+      var strict = gstrict || classifyStrict(r.template_name||"");
       var row = reportRowToDict(r,label,strict||"미분류"); row.server_block = strict;
       b[strict||"미분류"].push(row);
     });
