@@ -30,7 +30,7 @@ import urllib.request
 import urllib.error
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-PROXY_VERSION = "4.8"
+PROXY_VERSION = "4.9"
 BASE_URL = "https://worksadmin.dygroup.co.kr"          # 근태 서버 (이 주소로만 전달한다)
 APP_URL = "https://raw.githubusercontent.com/sdypaperbanwol/attendance-desktop/main/app4.html"
 PORTS = list(range(8830, 8841))                         # 쓸 수 있는 포트 후보
@@ -402,7 +402,7 @@ class Handler(BaseHTTPRequestHandler):
             if _erp["base"] != base:
                 _erp_reset()
                 _erp["base"] = base
-            hdr = {"Content-Type": "application/x-www-form-urlencoded; charset=UTF-8", "User-Agent": "banwol-proxy"}
+            hdr = {"Content-Type": "application/x-www-form-urlencoded; charset=UTF-8", "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) banwol-proxy/" + PROXY_VERSION}
             hdr.update(_erp_extra_headers())
             req = urllib.request.Request(base + path, data=urllib.parse.urlencode(fields).encode("utf-8"), headers=hdr)
             try:
