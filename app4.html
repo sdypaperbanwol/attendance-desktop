@@ -415,7 +415,7 @@ table.lvt td.today .dn{font-weight:bold;color:#fff;background:#2563eb;border-rad
 <script>
 "use strict";
 /* ───────── 상수 ───────── */
-var APP_VERSION = "web 3.8";
+var APP_VERSION = "web 3.9";
 var GUIDES = {1:"https://sdypaperbanwol.github.io/material-form-banwol-/dyworks-guide.html", 2:"https://sdypaperbanwol.github.io/material-form-banwol-/banwol-attendance-guide.html"};
 var MASTER_VAL = "__master__";
 var guideNo = 1;
@@ -2922,7 +2922,7 @@ async function erpCall(path, fields){
 }
 function erpPick(o, path){ return String(path||"").split(".").reduce(function(a,k){ return a==null? a : a[k]; }, o); }
 async function erpLogin(p, id, pw){
-  await raw("POST","/local/erp/reset",null,{},false);
+  await raw("POST","/local/erp/reset",null,null,false);
   var txt = await erpCall(p.login.path, erpForm(p.login.form, {id:id, pw:pw}));
   var j = null; try{ j = JSON.parse(txt); }catch(e){}
   var k = p.login.okKey;

@@ -30,7 +30,7 @@ import urllib.request
 import urllib.error
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-PROXY_VERSION = "4.4"
+PROXY_VERSION = "4.5"
 BASE_URL = "https://worksadmin.dygroup.co.kr"          # 근태 서버 (이 주소로만 전달한다)
 APP_URL = "https://raw.githubusercontent.com/sdypaperbanwol/attendance-desktop/main/app4.html"
 PORTS = list(range(8830, 8841))                         # 쓸 수 있는 포트 후보
@@ -307,6 +307,7 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/local/erp" and self.command == "POST":
                 return self._erp()
             if path == "/local/erp/reset" and self.command == "POST":
+                self._read_body()  # 본문을 읽어 비워야 연결을 재사용하는 다음 요청이 깨지지 않는다
                 _erp_reset()
                 return self._send(200, json.dumps({"ok": True}))
             if path.startswith("/local/export/") and self.command == "POST":
