@@ -415,7 +415,7 @@ table.lvt td.today .dn{font-weight:bold;color:#fff;background:#2563eb;border-rad
 <script>
 "use strict";
 /* ───────── 상수 ───────── */
-var APP_VERSION = "web 4.8";
+var APP_VERSION = "web 4.9";
 var GUIDES = {1:"https://sdypaperbanwol.github.io/material-form-banwol-/dyworks-guide.html", 2:"https://sdypaperbanwol.github.io/material-form-banwol-/banwol-attendance-guide.html"};
 var MASTER_VAL = "__master__";
 var guideNo = 1;
@@ -2930,6 +2930,27 @@ async function erpLogin(p, id, pw){
   var k = p.login.okKey;
   if(j && k && j[k]!==undefined && String(j[k])!==String(p.login.okValue)) throw new Error("ERP 로그인 실패: "+String(j[p.login.msgKey||"message"]||j[k]));
 }
+/* 승인된 휴가 신청의 사유(요청관리) — 요청 번호 또는 사번+날짜로 찾는다 */
+async function erpReasons(opt, st, en){
+  var a = st.split("-"), b = en.split("-"), tm = new Date(), e0 = new Date(+b[0], +b[1]-1, +b[2]); if(tm>e0) e0 = tm;
+  var qs = ymd(new Date(+a[0], +a[1]-1, +a[2]-90)), qe = ymd(new Date(e0.getFullYear(), e0.getMonth(), e0.getDate()+1));
+  var all = [], page = 1;
+  while(page<=20){
+    var j = await api("GET","/api/requests",{page:page,size:100,status:"APPROVED",request_type:"LEAVE_REQUEST",department_id:opt.department_id,include_descendants:String(opt.include_descendants!==false),start_date:qs,end_date:qe});
+    var data = j.data; if(data==null) data = Array.isArray(j)? j : [];
+    all = all.concat(data);
+    if(!data.length || (j.total!=null && all.length>=j.total) || data.length<100) break;
+    page++;
+  }
+  var byId = {}, byKey = {};
+  all.forEach(function(r){
+    var t = String(r.reason||"").trim(); if(!t) return;
+    var d = String(r.work_date||"").slice(0,10);
+    if(r.id!=null) byId[String(r.id)] = t;
+    if(r.emp_no && d) byKey[String(r.emp_no)+"|"+d] = t;
+  });
+  return {byId:byId, byKey:byKey};
+}
 async function erpFind(p, id, from, to){
   var rows = [], page = 1, size = Number(p.find.pageSize)||200;
   while(page<=60){
@@ -3035,8 +3056,8 @@ async function erpHrRefresh(){
     await saveCfg({erp_hr: map, erp_hr_at: today});
     erpMsg("부서 정보 "+n+"명 저장 완료"+(noDept? " · 부서코드 없는 사람 "+noDept+"명":"")+" (이 PC에만 저장, 사번·성명·부서만)");
     toast("부서 정보 "+n+"명을 저장했습니다");
-  }catch(e){ erpMsg(e.message||String(e), true); await tell("부서 정보를 받지 못했습니다.\n"+(e.message||e)); }
-  finally{ $("erp-pw").value = ""; EP.busy = false; $("erp-run").disabled = false; $("erp-hr").disabled = false; }
+  }catch(e){ if(/로그인 실패/.test(String(e.message||e))) $("erp-pw").value = ""; erpMsg(e.message||String(e), true); await tell("부서 정보를 받지 못했습니다.\n"+(e.message||e)); }
+  finally{ EP.busy = false; $("erp-run").disabled = false; $("erp-hr").disabled = false; }
 }
 async function erpRun(){
   if(EP.busy) return;
@@ -3066,14 +3087,23 @@ async function erpRun(){
       waRows = waRows.filter(function(x){ if(inList(x.emp_no, x.employee_name)) return true; if(mp0.w2e[String(x.leave_code_id)]) skip[String(x.emp_no||"")] = 1; return false; });
       excl = Object.keys(skip).length;
     }
+    var rsn = {byId:{}, byKey:{}};
+    try{ erpMsg("승인된 휴가 신청 사유 조회 중..."); rsn = await erpReasons(opt, st, en); }catch(e){ rsn = {byId:{}, byKey:{}}; }
     var res = {rows: erpCompare(p, erpRows, waRows), erpN: erpRows.length, waN: waRows.length, opt: opt, ids: {}, st: st, en: en, excl: excl, meta: meta};
     waRows.forEach(function(x){ if(x.emp_no && x.employee_id!=null) res.ids[String(x.emp_no)] = x.employee_id; });
-    EP.res = res; EP.filter = "all";
+    res.rows.forEach(function(x){
+      if(x.cat!=="wa") return;
+      var rid = x.waRow && x.waRow.request_id!=null? String(x.waRow.request_id) : "";
+      x.reason = (rid && rsn.byId[rid]) || rsn.byKey[x.emp+"|"+x.date] || "";
+    });
+    EP.res = res; EP.filter = "all"; EP.notes = {};
     erpMsg("조회 완료: ERP "+res.erpN+"행 · WorksAdmin 휴가 "+res.waN+"건"+(excl!==null? " · 연락처 밖이라 제외 "+excl+"명" : " · 전체 비교")+" (아무것도 쓰지 않았습니다)");
-  }catch(e){ erpMsg(e.message||String(e), true); await tell("ERP 비교 조회에 실패했습니다.\n"+(e.message||e)); }
-  finally{ $("erp-pw").value = ""; EP.busy = false; $("erp-run").disabled = false; }
+  }catch(e){ if(/로그인 실패/.test(String(e.message||e))) $("erp-pw").value = ""; erpMsg(e.message||String(e), true); await tell("ERP 비교 조회에 실패했습니다.\n"+(e.message||e)); }
+  finally{ EP.busy = false; $("erp-run").disabled = false; }
   erpDraw();
 }
+function erpNoteKey(x){ return x.emp+"|"+x.date+"|"+x.leave.erp; }
+function erpNoteVal(x){ var k = erpNoteKey(x), n = EP.notes||{}; return n[k]!==undefined? n[k] : (x.reason||""); }
 function erpDraw(){
   var box = $("erp-box"), r = EP.res;
   ["erp-xl","erp-reg"].forEach(function(i){ $(i).disabled = !r; });
@@ -3090,10 +3120,10 @@ function erpDraw(){
     return true;
   });
   if(!list.length){ box.innerHTML = '<div class="empty">해당하는 항목이 없습니다.</div>'; return; }
-  box.innerHTML = '<table class="erpt"><thead><tr><th>구분</th><th>날짜</th><th>사번</th><th>이름</th><th>부서</th><th>ERP 근태</th><th>WA 종류</th><th>상세</th></tr></thead><tbody>'+
+  box.innerHTML = '<table class="erpt"><thead><tr><th>구분</th><th>날짜</th><th>사번</th><th>이름</th><th>부서</th><th>ERP 근태</th><th>WA 종류</th><th>상세</th><th>사유 (ERP 비고)</th></tr></thead><tbody>'+
     list.map(function(x){
       var d = x.cat==="wa"? "ERP 업로드 엑셀 대상" : (x.cat==="add"? (r.ids[x.emp]!=null? "WA 등록 가능" : "WA 직원번호는 등록 때 찾음") : (x.cat==="diff"? "확인 필요(조회만)" : "일치"));
-      return '<tr class="erp-'+x.cat+'"><td>'+EP_LABEL[x.cat]+'</td><td>'+esc(x.date)+'</td><td>'+esc(x.emp)+'</td><td>'+esc(x.name)+'</td><td>'+esc(x.dept)+'</td><td>'+esc(x.cat==="wa"?"-":x.erpName)+'</td><td>'+esc(x.waName||"-")+'</td><td>'+esc(d)+'</td></tr>';
+      return '<tr class="erp-'+x.cat+'"><td>'+EP_LABEL[x.cat]+'</td><td>'+esc(x.date)+'</td><td>'+esc(x.emp)+'</td><td>'+esc(x.name)+'</td><td>'+esc(x.dept)+'</td><td>'+esc(x.cat==="wa"?"-":x.erpName)+'</td><td>'+esc(x.waName||"-")+'</td><td>'+esc(d)+'</td><td>'+(x.cat==="wa"? '<input type="text" class="erp-rsn" data-k="'+esc(erpNoteKey(x))+'" value="'+esc(erpNoteVal(x))+'" placeholder="없으면 직접 입력" style="width:190px">' : "")+'</td></tr>';
     }).join("")+'</tbody></table>';
 }
 function erpDownload(blob, name){
@@ -3108,7 +3138,7 @@ async function erpExcel(){
     var k = x.emp+"|"+x.date+"|"+x.leave.erp; if(seen[k]) return; seen[k] = 1;
     var mt = r.meta[x.emp] || {}, hr = (S.cfg.erp_hr||{})[x.emp] || {};
     var dcode = hr.dc||mt.dc||""; if(!dcode) noCode[x.emp] = 1;
-    rows.push([x.date, x.emp, x.name, (xl.codeValue==="name")? (x.leave.erpName||x.leave.erp) : x.leave.erp, x.leave.hours||8, dcode, hr.dn||mt.dn||x.dept||""]);
+    rows.push([x.date, x.emp, x.name, (xl.codeValue==="name")? (x.leave.erpName||x.leave.erp) : x.leave.erp, x.leave.hours||8, dcode, hr.dn||mt.dn||x.dept||"", erpNoteVal(x)]);
   });
   if(!rows.length){ await tell("WorksAdmin에만 있는 휴가가 없습니다."); return; }
   var out = [xl.keys||[], xl.head||[]];
@@ -3118,7 +3148,7 @@ async function erpExcel(){
     put(xl.fDate||"DT_DUTY", q[0]+(xl.dateSuffix||"")); put(xl.fEmp||"NO_PERSON", q[1]); put(xl.fName||"NM_PERSON", q[2]);
     var dp = q[0].split("-"); put(xl.fDay||"NM_DAY_WEEK", "일월화수목금토".charAt(new Date(+dp[0], +dp[1]-1, +dp[2]).getDay()));
     put(xl.fDeptCode||"CD_DEPT", q[5]); put(xl.fDept||"NM_DEPT", q[6]);
-    put(xl.fCode||"CD_DUTY", q[3]); put(xl.fCnt||"CNT_DUTY", String(xl.cnt||"1")); put(xl.fHor||"HOR_DUTY", String(q[4])); put(xl.fMin||"MIN_DUTY", String(xl.min||"0"));
+    put(xl.fCode||"CD_DUTY", q[3]); put(xl.fCnt||"CNT_DUTY", String(xl.cnt||"1")); put(xl.fHor||"HOR_DUTY", String(q[4])); put(xl.fMin||"MIN_DUTY", String(xl.min||"0")); put(xl.fNote||"RSN_DUTY", q[7]||"");
     out.push(o);
   });
   try{
@@ -3186,6 +3216,7 @@ $("erp-kw").oninput = erpDraw;
 $("erp-roster").onchange = function(){ saveCfg({erp_roster: this.checked}); };
 $("erp-chips").onclick = function(e){ var b = e.target.closest(".erp-chip"); if(!b) return; EP.filter = b.dataset.f; erpDraw(); };
 $("erp-pw").onkeydown = function(e){ if(e.key==="Enter") erpRun(); };
+$("erp-box").addEventListener("input", function(e){ var t = e.target; if(t && t.classList && t.classList.contains("erp-rsn")){ EP.notes = EP.notes||{}; EP.notes[t.getAttribute("data-k")] = t.value; } });
 $("helpBtn").onclick = openHelp;
 function calStep(k){
   if(calMode==="month"){ calMonth += k; if(calMonth<1){ calMonth = 12; calYear--; } else if(calMonth>12){ calMonth = 1; calYear++; } }
