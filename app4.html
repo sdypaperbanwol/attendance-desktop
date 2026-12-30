@@ -415,7 +415,7 @@ table.lvt td.today .dn{font-weight:bold;color:#fff;background:#2563eb;border-rad
 <script>
 "use strict";
 /* ───────── 상수 ───────── */
-var APP_VERSION = "web 4.12";
+var APP_VERSION = "web 4.13";
 var GUIDES = {1:"https://sdypaperbanwol.github.io/material-form-banwol-/dyworks-guide.html", 2:"https://sdypaperbanwol.github.io/material-form-banwol-/banwol-attendance-guide.html"};
 var MASTER_VAL = "__master__";
 var guideNo = 1;
@@ -3178,14 +3178,15 @@ async function erpDirect(){
   var lines = cand.slice(0,8).map(function(x){ return x.date+" "+x.name+" "+(x.leave.erpName||x.leave.erp)+(erpNoteVal(x)? " ("+erpNoteVal(x)+")":""); });
   if(!(await ask("ERP 일일근태에 "+cand.length+"건을 새로 등록합니다.\n\n"+lines.join("\n")+(cand.length>8? "\n외 "+(cand.length-8)+"건":"")+"\n\nERP에 실제로 저장됩니다. 진행할까요?"))) return;
   EP.busy = true; ["erp-run","erp-hr","erp-xl","erp-reg","erp-direct"].forEach(function(i){ $(i).disabled = true; });
-  var done = 0, skipped = 0, notes = [];
+  var done = 0, skipped = 0, notes = [], step = "로그인", todo0 = 0; EP.lastSave = "";
   try{
     erpMsg("ERP 로그인 중...");
     await erpLogin(p, id, pw);
-    erpMsg("이미 등록된 건 확인 중...");
+    erpMsg("이미 등록된 건 확인 중..."); step = "저장 전 조회";
     var F = p.fields, mp = erpMaps(p), now = await erpFind(p, id, r.st, r.en), have = {};
     now.forEach(function(q){ if(mp.e2[String(q[F.code]||"")]) have[String(q[F.emp]||"")+"|"+String(q[F.date]||"").slice(0,10)] = 1; });
     var todo = cand.filter(function(x){ if(have[x.emp+"|"+x.date]){ skipped++; return false; } return true; });
+    step = "저장";
     var K = sv.rowKeys, rows = todo.map(function(x){
       var h = hrm[x.emp]||{}, o = Object.assign({}, sv.defaults||{});
       o[sv.flagKey] = sv.flagValue;
@@ -3201,14 +3202,14 @@ async function erpDirect(){
       EP.lastSave = form[sv.paramsKey];
       await erpCall(sv.path, form);
     }
-    erpMsg("등록 확인 중...");
+    erpMsg("등록 확인 중..."); step = "저장 후 확인 조회";
     var after = await erpFind(p, id, r.st, r.en), got = {};
     after.forEach(function(q){ got[String(q[F.emp]||"")+"|"+String(q[F.date]||"").slice(0,10)+"|"+String(q[F.code]||"")] = 1; });
     todo.forEach(function(x){ if(got[x.emp+"|"+x.date+"|"+x.leave.erp]) done++; else notes.push(x.date+" "+x.name+": ERP에서 확인되지 않음"); });
     await tell("ERP 등록 결과\n확인됨 "+done+"건 · 이미 있어서 건너뜀 "+skipped+"건 · 확인 안 됨 "+notes.length+"건"+(notes.length? "\n\n"+notes.slice(0,10).join("\n")+"\n\nERP 화면에서 직접 확인해 주십시오." : ""));
   }catch(e){
     if(/로그인 실패/.test(String(e.message||e))) $("erp-pw").value = "";
-    erpMsg(e.message||String(e), true); await tell("ERP 등록 중 오류가 났습니다.\n"+(e.message||e)+"\n\n일부는 이미 저장됐을 수 있으니 [조회·비교]로 먼저 확인하십시오."+(EP.lastSave? "\n\n[보낸 값]\n"+EP.lastSave : ""));
+    erpMsg(e.message||String(e), true); await tell("ERP 등록 중 오류가 났습니다. (단계: "+step+(todo0? "" : "")+")\n"+(e.message||e)+"\n\n일부는 이미 저장됐을 수 있으니 [조회·비교]로 먼저 확인하십시오."+(EP.lastSave? "\n\n[보낸 값]\n"+EP.lastSave : "\n\n(저장 요청은 아직 보내지 않았습니다)"));
   }
   finally{ EP.busy = false; ["erp-run","erp-hr"].forEach(function(i){ $(i).disabled = false; }); }
   erpRun();
