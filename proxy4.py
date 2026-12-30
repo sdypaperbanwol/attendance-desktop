@@ -30,7 +30,7 @@ import urllib.request
 import urllib.error
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-PROXY_VERSION = "4.7"
+PROXY_VERSION = "4.8"
 BASE_URL = "https://worksadmin.dygroup.co.kr"          # 근태 서버 (이 주소로만 전달한다)
 APP_URL = "https://raw.githubusercontent.com/sdypaperbanwol/attendance-desktop/main/app4.html"
 PORTS = list(range(8830, 8841))                         # 쓸 수 있는 포트 후보
@@ -402,8 +402,9 @@ class Handler(BaseHTTPRequestHandler):
             if _erp["base"] != base:
                 _erp_reset()
                 _erp["base"] = base
-            req = urllib.request.Request(base + path, data=urllib.parse.urlencode(fields).encode("utf-8"), headers={
-                "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8", "User-Agent": "banwol-proxy"})
+            hdr = {"Content-Type": "application/x-www-form-urlencoded; charset=UTF-8", "User-Agent": "banwol-proxy"}
+            hdr.update(_erp_extra_headers())
+            req = urllib.request.Request(base + path, data=urllib.parse.urlencode(fields).encode("utf-8"), headers=hdr)
             try:
                 with _erp["op"].open(req, timeout=60) as r:
                     body = r.read(20 * 1024 * 1024)
@@ -475,6 +476,22 @@ _erp = {"op": None, "base": None, "last": 0.0}
 def _erp_reset():
     _erp["op"] = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
     _erp["base"] = None
+
+
+_ERP_HDR_OK = ("X-Requested-With", "Origin", "Referer", "Accept", "Accept-Language")
+
+
+def _erp_extra_headers():
+    """설정(erp_profile.headers)에 적은 화면(ajax) 요청 머리글만 덧붙인다. 허용한 이름 5개만, 값은 짧은 문자열만."""
+    prof = read_json(CONFIG_FILE).get("erp_profile")
+    h = (prof or {}).get("headers") if isinstance(prof, dict) else None
+    out = {}
+    if isinstance(h, dict):
+        for k in _ERP_HDR_OK:
+            v = h.get(k)
+            if isinstance(v, str) and 0 < len(v) <= 300 and "\n" not in v and "\r" not in v:
+                out[k] = v
+    return out
 
 
 def _erp_save_rule():
