@@ -415,7 +415,7 @@ table.lvt td.today .dn{font-weight:bold;color:#fff;background:#2563eb;border-rad
 <script>
 "use strict";
 /* ───────── 상수 ───────── */
-var APP_VERSION = "web 4.7";
+var APP_VERSION = "web 4.8";
 var GUIDES = {1:"https://sdypaperbanwol.github.io/material-form-banwol-/dyworks-guide.html", 2:"https://sdypaperbanwol.github.io/material-form-banwol-/banwol-attendance-guide.html"};
 var MASTER_VAL = "__master__";
 var guideNo = 1;
@@ -3149,6 +3149,20 @@ async function erpRegister(){
           }catch(e){ repCache[x.date].__err = String(e.message||e); }
         }
         if(repCache[x.date][x.emp]!=null) r.ids[x.emp] = repCache[x.date][x.emp];
+      }
+      if(r.ids[x.emp]==null){
+        /* 선택한 조회범위 밖이면, 그 사람 부서 이름과 맞는 다른 조회범위부터 차례로 찾아본다 */
+        var nz = function(t){ return String(t||"").replace(/\s+/g,""); }, dn = nz(x.dept), tried = repCache[x.date].__tried = repCache[x.date].__tried||{};
+        var cand = (S.scope.options||[]).filter(function(o){ return o.label!==r.opt.label; });
+        cand.sort(function(a,b){ var sa = dn && nz(a.label).slice(-dn.length)===dn? 0:1, sb = dn && nz(b.label).slice(-dn.length)===dn? 0:1; return sa-sb; });
+        for(var ci=0; ci<cand.length && ci<60 && r.ids[x.emp]==null; ci++){
+          var o = cand[ci], tk = o.label; if(tried[tk]) continue; tried[tk] = 1;
+          try{
+            var j2 = await api("GET","/api/work-status/report",{work_date:x.date,department_id:o.department_id,include_descendants:String(o.include_descendants!==false)});
+            ((j2.data||{}).groups||[]).forEach(function(g){ (g.rows||[]).forEach(function(q){ if(q.emp_no && q.employee_id!=null && repCache[x.date][String(q.emp_no)]==null) repCache[x.date][String(q.emp_no)] = q.employee_id; }); });
+          }catch(e){}
+          if(repCache[x.date][x.emp]!=null) r.ids[x.emp] = repCache[x.date][x.emp];
+        }
       }
       if(r.ids[x.emp]==null){ fail++; var rc = repCache[x.date]||{}; notes.push(x.date+" "+x.name+": WorksAdmin 직원번호를 찾지 못함 ("+(rc.__err? "근태현황 조회 오류: "+rc.__err : "조회범위 '"+(r.opt.label||"")+"' 안 "+(rc.__n||0)+"명 중에 없음 — 조회범위를 이 사람 부서로 바꿔 다시 조회")+")"); x._res = "fail"; }
     }
