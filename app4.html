@@ -415,7 +415,7 @@ table.lvt td.today .dn{font-weight:bold;color:#fff;background:#2563eb;border-rad
 <script>
 "use strict";
 /* ───────── 상수 ───────── */
-var APP_VERSION = "web 4.14";
+var APP_VERSION = "web 4.15";
 var GUIDES = {1:"https://sdypaperbanwol.github.io/material-form-banwol-/dyworks-guide.html", 2:"https://sdypaperbanwol.github.io/material-form-banwol-/banwol-attendance-guide.html"};
 var MASTER_VAL = "__master__";
 var guideNo = 1;
@@ -2919,7 +2919,7 @@ async function erpCall(path, fields){
   var resp = await raw("POST","/local/erp",null,{path:path, fields:fields},false);
   var txt = await resp.text();
   if(resp.status===404) throw new Error("이 PC의 프로그램(프록시)이 ERP 기능을 지원하지 않습니다. 새 버전(4.4 이상)으로 바꿔야 합니다.");
-  if(!resp.ok){ var msg = ""; try{ msg = JSON.parse(txt).message; }catch(e){} if(!msg){ var sn = String(txt||"").replace(/<[^>]*>/g," ").replace(/\s+/g," ").trim().slice(0,200); msg = "ERP 요청 실패 (HTTP "+resp.status+")"+(sn? ": "+sn : ""); } throw new Error(msg); }
+  if(!resp.ok){ var msg = ""; try{ msg = JSON.parse(txt).message; }catch(e){} if(!msg){ var sn = String(txt||"").replace(/<[^>]*>/g," ").replace(/&#39;/g,"'").replace(/&#59;/g,";").replace(/&quot;/g,'"').replace(/&lt;/g,"<").replace(/&gt;/g,">").replace(/&amp;/g,"&").replace(/\s+/g," ").trim().slice(0,900); msg = "ERP 요청 실패 (HTTP "+resp.status+")"+(sn? ": "+sn : ""); } throw new Error(msg); }
   return txt;
 }
 function erpPick(o, path){ return String(path||"").split(".").reduce(function(a,k){ return a==null? a : a[k]; }, o); }
