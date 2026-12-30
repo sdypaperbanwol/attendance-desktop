@@ -415,7 +415,7 @@ table.lvt td.today .dn{font-weight:bold;color:#fff;background:#2563eb;border-rad
 <script>
 "use strict";
 /* ───────── 상수 ───────── */
-var APP_VERSION = "web 4.9";
+var APP_VERSION = "web 4.10";
 var GUIDES = {1:"https://sdypaperbanwol.github.io/material-form-banwol-/dyworks-guide.html", 2:"https://sdypaperbanwol.github.io/material-form-banwol-/banwol-attendance-guide.html"};
 var MASTER_VAL = "__master__";
 var guideNo = 1;
@@ -3146,7 +3146,7 @@ async function erpExcel(){
     var o = (xl.keys||[]).map(function(){ return ""; }), keys = xl.keys||[];
     function put(key, v){ var i = keys.indexOf(key); if(i>=0) o[i] = v; }
     put(xl.fDate||"DT_DUTY", q[0]+(xl.dateSuffix||"")); put(xl.fEmp||"NO_PERSON", q[1]); put(xl.fName||"NM_PERSON", q[2]);
-    var dp = q[0].split("-"); put(xl.fDay||"NM_DAY_WEEK", "일월화수목금토".charAt(new Date(+dp[0], +dp[1]-1, +dp[2]).getDay()));
+    if(xl.withDay===true){ var dp = q[0].split("-"); put(xl.fDay||"NM_DAY_WEEK", "일월화수목금토".charAt(new Date(+dp[0], +dp[1]-1, +dp[2]).getDay())); }   /* 요일은 ERP 화면에서 직접 넣은 행처럼 비워 둔다 (프로필 xlsx.withDay:true 면 채움) */
     put(xl.fDeptCode||"CD_DEPT", q[5]); put(xl.fDept||"NM_DEPT", q[6]);
     put(xl.fCode||"CD_DUTY", q[3]); put(xl.fCnt||"CNT_DUTY", String(xl.cnt||"1")); put(xl.fHor||"HOR_DUTY", String(q[4])); put(xl.fMin||"MIN_DUTY", String(xl.min||"0")); put(xl.fNote||"RSN_DUTY", q[7]||"");
     out.push(o);
