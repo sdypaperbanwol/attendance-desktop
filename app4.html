@@ -415,7 +415,7 @@ table.lvt td.today .dn{font-weight:bold;color:#fff;background:#2563eb;border-rad
 <script>
 "use strict";
 /* ───────── 상수 ───────── */
-var APP_VERSION = "web 4.0";
+var APP_VERSION = "web 4.1";
 var GUIDES = {1:"https://sdypaperbanwol.github.io/material-form-banwol-/dyworks-guide.html", 2:"https://sdypaperbanwol.github.io/material-form-banwol-/banwol-attendance-guide.html"};
 var MASTER_VAL = "__master__";
 var guideNo = 1;
@@ -3012,7 +3012,8 @@ async function erpRun(){
     erpMsg("ERP 근태 조회 중...");
     var erpRows = await erpFind(p, id, st, en);
     erpMsg("WorksAdmin 휴가 조회 중...");
-    var waRows = await fetchLeaves(opt, st, en), excl = null;
+    var waRows = await fetchLeaves(opt, st, en), excl = null, meta = {};
+    erpRows.forEach(function(r){ var e = String(r[p.fields.emp]||""); if(e && !meta[e]) meta[e] = {dc:String(r[p.fields.deptCode||"-"]||""), dn:String(r[p.fields.dept]||"")}; });
     if(useRoster){
       var F0 = p.fields, skip = {}, mp0 = erpMaps(p);
       var inList = function(emp, name){ return !!(pm[String(emp||"")] || pm[String(name||"")]); };
@@ -3021,7 +3022,7 @@ async function erpRun(){
       waRows = waRows.filter(function(x){ if(inList(x.emp_no, x.employee_name)) return true; if(mp0.w2e[String(x.leave_code_id)]) skip[String(x.emp_no||"")] = 1; return false; });
       excl = Object.keys(skip).length;
     }
-    var res = {rows: erpCompare(p, erpRows, waRows), erpN: erpRows.length, waN: waRows.length, opt: opt, ids: {}, st: st, en: en, excl: excl};
+    var res = {rows: erpCompare(p, erpRows, waRows), erpN: erpRows.length, waN: waRows.length, opt: opt, ids: {}, st: st, en: en, excl: excl, meta: meta};
     waRows.forEach(function(x){ if(x.emp_no && x.employee_id!=null) res.ids[String(x.emp_no)] = x.employee_id; });
     EP.res = res; EP.filter = "all";
     erpMsg("조회 완료: ERP "+res.erpN+"행 · WorksAdmin 휴가 "+res.waN+"건"+(excl!==null? " · 연락처 밖이라 제외 "+excl+"명" : " · 전체 비교")+" (아무것도 쓰지 않았습니다)");
@@ -3061,7 +3062,8 @@ async function erpExcel(){
   var xl = p.xlsx || {}, seen = {}, rows = [];
   r.rows.filter(function(x){ return x.cat==="wa"; }).forEach(function(x){
     var k = x.emp+"|"+x.date+"|"+x.leave.erp; if(seen[k]) return; seen[k] = 1;
-    rows.push([x.date, x.emp, x.name, x.leave.erpName||x.leave.erp, x.leave.hours||8]);
+    var mt = r.meta[x.emp] || {};
+    rows.push([x.date, x.emp, x.name, x.leave.erpName||x.leave.erp, x.leave.hours||8, mt.dc||"", mt.dn||x.dept||""]);
   });
   if(!rows.length){ await tell("WorksAdmin에만 있는 휴가가 없습니다."); return; }
   var out = [xl.keys||[], xl.head||[]];
@@ -3069,6 +3071,8 @@ async function erpExcel(){
     var o = (xl.keys||[]).map(function(){ return ""; }), keys = xl.keys||[];
     function put(key, v){ var i = keys.indexOf(key); if(i>=0) o[i] = v; }
     put(xl.fDate||"DT_DUTY", q[0]+(xl.dateSuffix||"")); put(xl.fEmp||"NO_PERSON", q[1]); put(xl.fName||"NM_PERSON", q[2]);
+    var dp = q[0].split("-"); put(xl.fDay||"NM_DAY_WEEK", "일월화수목금토".charAt(new Date(+dp[0], +dp[1]-1, +dp[2]).getDay()));
+    put(xl.fDeptCode||"CD_DEPT", q[5]); put(xl.fDept||"NM_DEPT", q[6]);
     put(xl.fCode||"CD_DUTY", q[3]); put(xl.fCnt||"CNT_DUTY", String(xl.cnt||"1")); put(xl.fHor||"HOR_DUTY", String(q[4])); put(xl.fMin||"MIN_DUTY", String(xl.min||"0"));
     out.push(o);
   });
