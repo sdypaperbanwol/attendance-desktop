@@ -30,7 +30,7 @@ import urllib.request
 import urllib.error
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-PROXY_VERSION = "4.3"
+PROXY_VERSION = "4.4"
 BASE_URL = "https://worksadmin.dygroup.co.kr"          # 근태 서버 (이 주소로만 전달한다)
 APP_URL = "https://raw.githubusercontent.com/sdypaperbanwol/attendance-desktop/main/app4.html"
 PORTS = list(range(8830, 8841))                         # 쓸 수 있는 포트 후보
@@ -304,6 +304,11 @@ class Handler(BaseHTTPRequestHandler):
                     return self._send(200, json.dumps({"ok": True}))
             if path == "/local/sms" and self.command == "POST":
                 return self._sms()
+            if path == "/local/erp" and self.command == "POST":
+                return self._erp()
+            if path == "/local/erp/reset" and self.command == "POST":
+                _erp_reset()
+                return self._send(200, json.dumps({"ok": True}))
             if path.startswith("/local/export/") and self.command == "POST":
                 return self._export(path.rsplit("/", 1)[1])
             if path.startswith("/api/"):
@@ -364,8 +369,69 @@ class Handler(BaseHTTPRequestHandler):
         log("문자 발송 요청 %d건 → %s" % (len(out), code))
         self._send(code, body)
 
+    def _erp(self):
+        """사내 시스템(설정 탭에서 이 PC에만 저장한 주소)으로 조회 요청을 대신 보낸다.
+        - 주소는 설정 파일(erp_profile.base)에서만 읽고, 사내망 주소(사설 IP)만 허용한다.
+        - 로그인·조회 요청만 통과시킨다(저장·수정·삭제 성격의 요청은 막는다).
+        - 요청 내용(비밀번호 포함)은 기록하지 않는다."""
+        data = json.loads(self._read_body().decode("utf-8") or "{}")
+        path, fields = str(data.get("path") or ""), data.get("fields") or {}
+        if not path.startswith("/") or "//" in path or ".." in path or "?" in path or "#" in path or len(path) > 200:
+            return self._send(400, json.dumps({"message": "요청 경로가 올바르지 않습니다."}, ensure_ascii=False))
+        if not isinstance(fields, dict) or len(fields) > 30:
+            return self._send(400, json.dumps({"message": "요청 내용이 올바르지 않습니다."}, ensure_ascii=False))
+        for k, v in fields.items():
+            if not isinstance(v, str) or len(v) > 4000:
+                return self._send(400, json.dumps({"message": "요청 내용이 올바르지 않습니다."}, ensure_ascii=False))
+            if len(v) <= 30 and _ERP_BLOCK.match(v.strip()):
+                return self._send(403, json.dumps({"message": "조회·로그인 외의 요청은 허용되지 않습니다."}, ensure_ascii=False))
+        try:
+            base = _erp_base()
+        except ValueError as e:
+            return self._send(400, json.dumps({"message": str(e)}, ensure_ascii=False))
+        with _erp_lock:  # 한 번에 하나씩, 너무 빠르게 연달아 보내지 않는다
+            wait = 0.3 - (time.time() - _erp["last"])
+            if wait > 0:
+                time.sleep(wait)
+            if _erp["base"] != base:
+                _erp_reset()
+                _erp["base"] = base
+            req = urllib.request.Request(base + path, data=urllib.parse.urlencode(fields).encode("utf-8"), headers={
+                "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8", "User-Agent": "banwol-proxy"})
+            try:
+                with _erp["op"].open(req, timeout=60) as r:
+                    body = r.read(20 * 1024 * 1024)
+                    code, ctype = r.status, r.headers.get("Content-Type", "text/plain; charset=utf-8")
+            except urllib.error.HTTPError as e:
+                body, code, ctype = e.read(), e.code, e.headers.get("Content-Type", "text/plain")
+            except Exception as e:
+                log("사내 시스템 요청 실패: %s" % e)
+                return self._send(502, json.dumps({"message": "사내 시스템에 연결할 수 없습니다(회사망인지 확인): %s" % e}, ensure_ascii=False))
+            finally:
+                _erp["last"] = time.time()
+        log("사내 시스템 요청 %s → %s" % (path, code))
+        self._send(code, body, ctype)
+
+    def _rows_xlsx(self, data):
+        rows = data.get("rows")
+        if not isinstance(rows, list) or not rows or len(rows) > 20000 or any(not isinstance(r, list) or len(r) > 60 for r in rows):
+            return self._send(400, json.dumps({"message": "출력할 데이터가 올바르지 않습니다."}, ensure_ascii=False))
+        import openpyxl
+        wb = openpyxl.Workbook()
+        ws = wb.active
+        ws.title = (str(data.get("sheet") or "Sheet1")[:31]) or "Sheet1"
+        for r in rows:
+            ws.append([("" if c is None else (c if isinstance(c, (int, float)) else str(c))) for c in r])
+        with tempfile.TemporaryDirectory(prefix="banwol_out_") as d:
+            p = os.path.join(d, "rows.xlsx")
+            wb.save(p)
+            with open(p, "rb") as f:
+                return self._send(200, f.read(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+
     def _export(self, kind):
         data = json.loads(self._read_body().decode("utf-8") or "{}")
+        if kind == "rows":  # 표 데이터(행 목록)를 그대로 엑셀 한 장으로
+            return self._rows_xlsx(data)
         sheets = data.get("sheets") or []
         if not sheets:
             return self._send(400, json.dumps({"message": "출력할 데이터가 없습니다."}, ensure_ascii=False))
@@ -389,6 +455,39 @@ class Handler(BaseHTTPRequestHandler):
                 with open(pdf, "rb") as f:
                     return self._send(200, f.read(), "application/pdf")
         self._send(404, json.dumps({"message": "없는 출력 형식입니다."}, ensure_ascii=False))
+
+
+# ── 사내 시스템(ERP) 조회 중계: 주소·프로그램명은 이 파일에 없고, 이 PC 설정 파일의 erp_profile 에만 있다 ──
+import re as _re_erp
+import http.cookiejar
+import ipaddress
+_ERP_BLOCK = _re_erp.compile(r"^(process|save|insert|update|delete|remove|create|modify|cud)", _re_erp.I)
+_erp_lock = threading.Lock()
+_erp = {"op": None, "base": None, "last": 0.0}
+
+
+def _erp_reset():
+    _erp["op"] = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+    _erp["base"] = None
+
+
+def _erp_base():
+    prof = read_json(CONFIG_FILE).get("erp_profile")
+    b = str((prof or {}).get("base") or "").strip().rstrip("/") if isinstance(prof, dict) else ""
+    u = urllib.parse.urlparse(b)
+    if u.scheme not in ("http", "https") or not u.hostname:
+        raise ValueError("설정 탭에서 ERP 연결 설정을 먼저 넣어 주십시오.")
+    try:
+        ip = ipaddress.ip_address(u.hostname)
+        ok = ip.is_private and not ip.is_loopback and not ip.is_link_local
+    except ValueError:
+        ok = False
+    if not ok:
+        raise ValueError("사내망 주소(사설 IP)만 사용할 수 있습니다.")
+    return b
+
+
+_erp_reset()
 
 
 # ── 근태 서버로 요청 전달 (연결을 재사용해서 빠르게) ──
