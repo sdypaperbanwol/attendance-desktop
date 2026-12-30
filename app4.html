@@ -415,7 +415,7 @@ table.lvt td.today .dn{font-weight:bold;color:#fff;background:#2563eb;border-rad
 <script>
 "use strict";
 /* ───────── 상수 ───────── */
-var APP_VERSION = "web 4.6";
+var APP_VERSION = "web 4.7";
 var GUIDES = {1:"https://sdypaperbanwol.github.io/material-form-banwol-/dyworks-guide.html", 2:"https://sdypaperbanwol.github.io/material-form-banwol-/banwol-attendance-guide.html"};
 var MASTER_VAL = "__master__";
 var guideNo = 1;
@@ -3142,15 +3142,15 @@ async function erpRegister(){
       var x = add[i];
       if(r.ids[x.emp]==null){
         if(!repCache[x.date]){
-          repCache[x.date] = {};
+          repCache[x.date] = {}; repCache[x.date].__n = 0;
           try{
             var j = await api("GET","/api/work-status/report",{work_date:x.date,department_id:r.opt.department_id,include_descendants:String(r.opt.include_descendants!==false)});
-            ((j.data||{}).groups||[]).forEach(function(g){ (g.rows||[]).forEach(function(q){ if(q.emp_no && q.employee_id!=null) repCache[x.date][String(q.emp_no)] = q.employee_id; }); });
-          }catch(e){}
+            ((j.data||{}).groups||[]).forEach(function(g){ (g.rows||[]).forEach(function(q){ repCache[x.date].__n++; if(q.emp_no && q.employee_id!=null) repCache[x.date][String(q.emp_no)] = q.employee_id; }); });
+          }catch(e){ repCache[x.date].__err = String(e.message||e); }
         }
         if(repCache[x.date][x.emp]!=null) r.ids[x.emp] = repCache[x.date][x.emp];
       }
-      if(r.ids[x.emp]==null){ fail++; notes.push(x.date+" "+x.name+": WorksAdmin 직원번호를 찾지 못함"); x._res = "fail"; }
+      if(r.ids[x.emp]==null){ fail++; var rc = repCache[x.date]||{}; notes.push(x.date+" "+x.name+": WorksAdmin 직원번호를 찾지 못함 ("+(rc.__err? "근태현황 조회 오류: "+rc.__err : "조회범위 '"+(r.opt.label||"")+"' 안 "+(rc.__n||0)+"명 중에 없음 — 조회범위를 이 사람 부서로 바꿔 다시 조회")+")"); x._res = "fail"; }
     }
     var groups = {};
     add.forEach(function(x){ if(x._res==="fail") return; var k = x.date+"|"+x.leave.reg; (groups[k] = groups[k]||[]).push(x); });
