@@ -415,7 +415,7 @@ table.lvt td.today .dn{font-weight:bold;color:#fff;background:#2563eb;border-rad
 <script>
 "use strict";
 /* ───────── 상수 ───────── */
-var APP_VERSION = "web 4.3";
+var APP_VERSION = "web 4.4";
 var GUIDES = {1:"https://sdypaperbanwol.github.io/material-form-banwol-/dyworks-guide.html", 2:"https://sdypaperbanwol.github.io/material-form-banwol-/banwol-attendance-guide.html"};
 var MASTER_VAL = "__master__";
 var guideNo = 1;
@@ -738,8 +738,10 @@ function rowKey(r){ return String(r.emp_no || ("sid"+r.schedule_id)); }
 function bucketRows(data){
   var b = {"주간":[],A:[],B:[],C:[],D:[],"미분류":[]};
   (data.groups||[]).forEach(function(g){
-    var label = g.label||"", strict = classifyStrict(label);
+    var label = g.label||"", gstrict = classifyStrict(label);
     (g.rows||[]).forEach(function(r){
+      /* '휴가' 같은 별도 그룹으로 내려온 사람은 본래 조(template_name)로 판단 */
+      var strict = gstrict || classifyStrict(r.template_name||"");
       var row = reportRowToDict(r,label,strict||"미분류"); row.server_block = strict;
       b[strict||"미분류"].push(row);
     });
