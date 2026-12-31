@@ -203,7 +203,7 @@ table.calm td span.off{background:#e5e7eb;color:#4b5563;font-size:13px}
 #toast.on{opacity:.95}
 .lvwrap{flex:6 1 0;min-height:0;overflow:auto;background:#fff;border:1px solid var(--line);border-radius:4px}
 table.lvt{width:100%;height:100%;border-collapse:collapse;table-layout:fixed}
-table.lvt th{background:#f1f5f9;border:1px solid #e2e8f0;padding:4px;font-size:12px;color:var(--sub)}
+table.lvt th{background:#f1f5f9;border:1px solid #e2e8f0;padding:4px;font-size:12px;color:var(--sub);height:26px}
 table.lvt td{border:1px solid #e2e8f0;vertical-align:top;height:64px;padding:3px 4px;cursor:pointer;font-size:12px}
 table.lvt td.other{background:#f8fafc;cursor:default}
 table.lvt td.sel{outline:2px solid #2563eb;outline-offset:-2px}
@@ -211,7 +211,7 @@ table.lvt td .dn{font-size:11px;color:var(--sub)}
 table.lvt td.sun .dn{color:#dc2626}
 table.lvt td.sat .dn{color:#1d4ed8}
 table.lvt td.hol .dn{color:#dc2626}
-.lvh{display:inline-block;max-width:calc(100% - 24px);margin-left:3px;vertical-align:bottom;font-size:10px;color:#dc2626;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lvhd{display:inline-block;max-width:calc(100% - 24px);margin-left:3px;vertical-align:bottom;font-size:10px;color:#dc2626;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 table.lvt td.today .dn{font-weight:bold;color:#fff;background:#2563eb;border-radius:8px;padding:0 5px}
 .lvn{display:block;margin-top:2px;padding:0 4px;border-radius:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:11px;line-height:1.5}
 .lvn.w,.lvlg i.lvw{background:#fef3c7;color:#92400e}
@@ -415,7 +415,7 @@ table.lvt td.today .dn{font-weight:bold;color:#fff;background:#2563eb;border-rad
 <script>
 "use strict";
 /* ───────── 상수 ───────── */
-var APP_VERSION = "web 4.23";
+var APP_VERSION = "web 4.24";
 var GUIDES = {1:"https://sdypaperbanwol.github.io/material-form-banwol-/dyworks-guide.html", 2:"https://sdypaperbanwol.github.io/material-form-banwol-/banwol-attendance-guide.html"};
 var MASTER_VAL = "__master__";
 var guideNo = 1;
@@ -2179,7 +2179,7 @@ function lvRender(){
   for(var d=1; d<=dim; d++){
     var ds = LV.year+"-"+pad2(LV.month)+"-"+pad2(d), list = by[ds] || [], dow = (lead+d-1)%7;
     var hn = hol[ds], cls = (dow===0?"sun ":"")+(dow===6?"sat ":"")+(hn?"hol ":"")+(ds===todayS?"today ":"")+(LV.sel===ds?"sel":"");
-    h += '<td class="'+cls+'" data-d="'+ds+'"><span class="dn">'+d+'</span>'+(hn? '<span class="lvh" title="'+esc(hn)+'">'+esc(hn)+'</span>' : "");
+    h += '<td class="'+cls+'" data-d="'+ds+'"><span class="dn">'+d+'</span>'+(hn? '<span class="lvhd" title="'+esc(hn)+'">'+esc(hn)+'</span>' : "");
     var nw = list.filter(function(r){return r._lvpend;}).length, no = list.length-nw;
     if(no) h += '<span class="lvc o">승인 '+no+'</span>';
     if(nw) h += '<span class="lvc w">대기 '+nw+'</span>';
