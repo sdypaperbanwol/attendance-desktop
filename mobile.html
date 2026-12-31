@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>반월 근태관리</title>
+<title>제지 근태관리</title>
 <!-- BANWOL_MOBILE -->
 <link rel="icon" href="data:,">
 <style>
@@ -297,7 +297,7 @@ header.top{padding:6px 10px}
 
 <div id="login">
   <div class="box">
-    <h1>반월 근태관리</h1>
+    <h1>제지 근태관리</h1>
     <div class="sub">WorksAdmin 계정으로 로그인하십시오.</div>
     <label>사번</label><input type="text" id="lg-emp" autocomplete="username">
     <label>비밀번호</label><input type="password" id="lg-pw" autocomplete="current-password">
@@ -310,7 +310,7 @@ header.top{padding:6px 10px}
 
 <div id="main" hidden>
   <header class="top">
-    <h1>반월 근태관리</h1><span class="ver" id="ver"></span>
+    <h1>제지 근태관리</h1><span class="ver" id="ver"></span>
     <span class="who" id="who"></span>
     <span class="chip blue" id="scopeChip"></span>
     <span class="chip" id="badge" title="누르면 미승인 요청만 보입니다">미승인 요청 조회 중...</span>
@@ -413,7 +413,7 @@ header.top{padding:6px 10px}
 <script>
 "use strict";
 /* ───────── 상수 ───────── */
-var APP_VERSION = "mobile 3.3";
+var APP_VERSION = "mobile 3.4";
 var APP_NUM = 7;  // 원격 중지 스위치(minVersion) 비교용
 var SWITCH_URL = "https://raw.githubusercontent.com/sdypaperbanwol/attendance-switch/main/status.json";
 var GUIDES = {1:"https://sdypaperbanwol.github.io/material-form-banwol-/dyworks-guide.html", 2:"https://sdypaperbanwol.github.io/material-form-banwol-/banwol-attendance-guide.html"};
@@ -1082,6 +1082,14 @@ function wideTierHtml(s, bl, t, seatEd){
   }
   return x+'</table>';
 }
+/* 하단 회사 문구: 표에 나온 사람들의 사번 앞자리(9 반월 · 2 시화 · 1 대양)를 세어 가장 많은 쪽으로 정한다 */
+function coName(emps){
+  var names = {"9":"신대양제지반월(주)", "2":"신대양제지(주)", "1":"대양제지공업(주)"}, c = {}, best = "9", bn = 0;
+  (emps||[]).forEach(function(e){ var k = String(e||"").trim().charAt(0); if(names[k]) c[k] = (c[k]||0)+1; });
+  ["9","2","1"].forEach(function(k){ if((c[k]||0)>bn){ bn = c[k]; best = k; } });   /* 같은 수면 반월이 먼저 */
+  return names[best];
+}
+function sheetEmps(s){ var o = []; Object.keys((s&&s.blocks)||{}).forEach(function(k){ ((s.blocks[k]||{}).rows||[]).forEach(function(r){ if(r) o.push(r.emp_no); }); }); return o; }
 function drawSheet(){ drawSheet_(); autoFit($("sheet")); }
 function drawSheet_(){
   var s = S.sheet; if(!s){ return; }
@@ -1103,7 +1111,7 @@ function drawSheet_(){
     h.push(x+'</table>');
   });
   h.push(leaveBoxHtml(s.leaves));
-  h.push('<div class="notes">'+SHEET_NOTES.map(function(t){return "<div>"+esc(t)+"</div>";}).join("")+'</div><div class="logo">신대양제지반월(주)</div>');
+  h.push('<div class="notes">'+SHEET_NOTES.map(function(t){return "<div>"+esc(t)+"</div>";}).join("")+'</div><div class="logo">'+esc(coName(sheetEmps(s)))+'</div>');
   $("sheet").innerHTML = h.join("");
   fitNotes();
   if(S.highlight){ var el = document.querySelector('td.nm[data-key="'+S.highlight+'"]'); if(el){ S.selEmp=S.highlight; document.querySelectorAll("#sheet td.nm.sel").forEach(function(x){x.classList.remove("sel");}); el.classList.add("sel"); el.scrollIntoView({block:"center"}); } S.highlight=null; }
@@ -1961,7 +1969,7 @@ function drawMaster_(){
   }
   h.push(x+'</table>');
   if(!M.editing) h.push(leaveBoxHtml(M.leaves));
-  h.push('<div class="notes">* 빨간 글씨 비콘은 수정출퇴근 기준으로 확인이 필요한 것입니다 (마우스를 올리면 이유가 나옵니다).</div><div class="logo">신대양제지반월(주)</div>');
+  h.push('<div class="notes">* 빨간 글씨 비콘은 수정출퇴근 기준으로 확인이 필요한 것입니다 (마우스를 올리면 이유가 나옵니다).</div><div class="logo">'+esc(coName(Object.keys(M.rows||{}).map(function(k){ return (M.rows[k]||{}).emp_no; })))+'</div>');
   box.innerHTML = h.join("");
   box.querySelectorAll("td.nt").forEach(function(td){ td.dataset.fit = "1"; });
   fitNotesIn(box);
