@@ -201,10 +201,10 @@ table.calm td span.off{background:#e5e7eb;color:#4b5563;font-size:13px}
 .mar .c1{width:80px;font-weight:bold}.mar .c2{width:80px;color:var(--sub)}.mar .c3{width:60px;color:var(--sub)}.mar .c4{flex:1;color:var(--sub)}.mar .c5{width:56px;color:var(--green);font-size:12px}
 #toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:#1f2937;color:#fff;padding:8px 16px;border-radius:6px;z-index:60;opacity:0;transition:opacity .2s;pointer-events:none;box-shadow:0 6px 20px rgba(15,23,42,.22)}
 #toast.on{opacity:.95}
-.lvwrap{flex:1;min-height:0;overflow:auto;background:#fff;border:1px solid var(--line);border-radius:4px}
+.lvwrap{flex:0 1 auto;min-height:0;overflow:auto;background:#fff;border:1px solid var(--line);border-radius:4px}
 table.lvt{width:100%;border-collapse:collapse;table-layout:fixed}
 table.lvt th{background:#f1f5f9;border:1px solid #e2e8f0;padding:4px;font-size:12px;color:var(--sub)}
-table.lvt td{border:1px solid #e2e8f0;vertical-align:top;height:88px;padding:3px 4px;cursor:pointer;font-size:12px}
+table.lvt td{border:1px solid #e2e8f0;vertical-align:top;height:64px;padding:3px 4px;cursor:pointer;font-size:12px}
 table.lvt td.other{background:#f8fafc;cursor:default}
 table.lvt td.sel{outline:2px solid #2563eb;outline-offset:-2px}
 table.lvt td .dn{font-size:11px;color:var(--sub)}
@@ -219,7 +219,7 @@ table.lvt td.today .dn{font-weight:bold;color:#fff;background:#2563eb;border-rad
 .lvc.o{background:#dcfce7;color:#166534}
 .lvlg{font-size:12px;color:var(--sub);display:inline-flex;align-items:center;gap:4px}
 .lvlg i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-left:6px}
-.lvday{margin-top:6px;background:#fff;border:1px solid var(--line);border-radius:4px;padding:8px 10px;max-height:34%;overflow:auto}
+.lvday{margin-top:6px;background:#fff;border:1px solid var(--line);border-radius:4px;padding:8px 10px;max-height:45%;overflow:auto;flex:0 0 auto}
 .lvday h4{margin:0 0 6px;font-size:13px}
 .lvday .it{display:flex;justify-content:space-between;gap:8px;padding:6px 4px;border-top:1px solid #eef2f7;cursor:pointer}
 .lvday .it:first-of-type{border-top:0}
@@ -413,7 +413,7 @@ table.lvt td.today .dn{font-weight:bold;color:#fff;background:#2563eb;border-rad
 <script>
 "use strict";
 /* ───────── 상수 ───────── */
-var APP_VERSION = "web 4.21";
+var APP_VERSION = "web 4.22";
 var GUIDES = {1:"https://sdypaperbanwol.github.io/material-form-banwol-/dyworks-guide.html", 2:"https://sdypaperbanwol.github.io/material-form-banwol-/banwol-attendance-guide.html"};
 var MASTER_VAL = "__master__";
 var guideNo = 1;
