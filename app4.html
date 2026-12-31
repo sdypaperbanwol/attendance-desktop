@@ -413,7 +413,7 @@ table.lvt td.today .dn{font-weight:bold;color:#fff;background:#2563eb;border-rad
 <script>
 "use strict";
 /* ───────── 상수 ───────── */
-var APP_VERSION = "web 4.18";
+var APP_VERSION = "web 4.19";
 var GUIDES = {1:"https://sdypaperbanwol.github.io/material-form-banwol-/dyworks-guide.html", 2:"https://sdypaperbanwol.github.io/material-form-banwol-/banwol-attendance-guide.html"};
 var MASTER_VAL = "__master__";
 var guideNo = 1;
@@ -3213,7 +3213,7 @@ async function erpDirect(pick, quiet, noAsk){
     erpMsg("이미 등록된 건 확인 중..."); step = "저장 전 조회";
     var F = p.fields, mp = erpMaps(p), now = await erpFind(p, id, r.st, r.en), have = {};
     now.forEach(function(q){ if(mp.e2[String(q[F.code]||"")]) have[String(q[F.emp]||"")+"|"+String(q[F.date]||"").slice(0,10)] = 1; });
-    var todo = cand.filter(function(x){ if(have[x.emp+"|"+x.date]){ skipped++; return false; } return true; });
+    var todo = cand.filter(function(x){ if(have[x.emp+"|"+x.date]){ skipped++; x._eres = "ok"; return false; } return true; });
     step = "저장";
     var K = sv.rowKeys, rows = todo.map(function(x){
       var h = hrm[x.emp]||{}, o = Object.assign({}, sv.defaults||{});
@@ -3233,11 +3233,14 @@ async function erpDirect(pick, quiet, noAsk){
     erpMsg("등록 확인 중..."); step = "저장 후 확인 조회";
     var after = await erpFind(p, id, r.st, r.en), got = {};
     after.forEach(function(q){ got[String(q[F.emp]||"")+"|"+String(q[F.date]||"").slice(0,10)+"|"+String(q[F.code]||"")] = 1; });
-    todo.forEach(function(x){ if(got[x.emp+"|"+x.date+"|"+x.leave.erp]) done++; else notes.push(x.date+" "+x.name+": ERP에서 확인되지 않음"); });
+    todo.forEach(function(x){ x._eres = got[x.emp+"|"+x.date+"|"+x.leave.erp]? "ok" : "fail"; if(x._eres==="ok") done++; else notes.push(x.date+" "+x.name+": ERP에서 확인되지 않음"); });
     await tell("ERP 등록 결과\n확인됨 "+done+"건 · 이미 있어서 건너뜀 "+skipped+"건 · 확인 안 됨 "+notes.length+"건"+(notes.length? "\n\n"+notes.slice(0,10).join("\n")+"\n\nERP 화면에서 직접 확인해 주십시오." : ""));
   }catch(e){
+    cand.forEach(function(x){ if(x._eres!=="ok") x._eres = "fail"; });
     if(/로그인 실패/.test(String(e.message||e))) $("erp-pw").value = "";
-    erpMsg(e.message||String(e), true); await tell("ERP 등록 중 오류가 났습니다. (단계: "+step+(todo0? "" : "")+")\n"+(e.message||e)+"\n\n일부는 이미 저장됐을 수 있으니 [조회]로 먼저 확인하십시오."+(EP.lastSave? "\n\n[보낸 값]\n"+EP.lastSave : "\n\n(저장 요청은 아직 보내지 않았습니다)"));
+    var em0 = String(e.message||e), mg = em0.match(/[^"{}:\\]*마감[^"{}\\]*/);
+    if(mg){ erpMsg("근태 마감된 날짜입니다", true); await tell("ERP가 등록을 거절했습니다.\n"+mg[0].trim()+"\n\n근태 마감된 날짜입니다. 날짜를 확인해 주십시오. (ERP에는 아무것도 저장되지 않았습니다)"); }
+    else { erpMsg(e.message||String(e), true); await tell("ERP 등록 중 오류가 났습니다. (단계: "+step+(todo0? "" : "")+")\n"+(e.message||e)+"\n\n일부는 이미 저장됐을 수 있으니 [조회]로 먼저 확인하십시오."+(EP.lastSave? "\n\n[보낸 값]\n"+EP.lastSave : "\n\n(저장 요청은 아직 보내지 않았습니다)")); }
   }
   finally{ EP.busy = false; ["erp-run","erp-hr"].forEach(function(i){ $(i).disabled = false; }); $("erp-save").disabled = !EP.res; }
   if(!quiet) erpRun();
@@ -3309,14 +3312,17 @@ async function erpSave(){
     var mp = erpMaps(p), hr = S.cfg.erp_hr||{}, seen = {};
     var ps = []; nr.forEach(function(n){ var k = n.emp+"|"+n.date; if(seen[k]) return; seen[k] = 1; var l = mp.e2[n.code], h = hr[n.emp]||{}; ps.push({cat:"add", date:n.date, emp:n.emp, name:n.name, dept:h.dn||n.dept, leave:l, reason:n.note||"", n:n}); });
     var lines = ps.slice(0,8).map(function(x){ return x.date+" "+x.name+" ("+x.emp+") "+(x.leave.erpName||x.leave.erp)+(x.reason? " / 비고: "+x.reason : ""); });
-    if(!(await ask("신규 "+ps.length+"건을 WorksAdmin과 ERP에 등록합니다.\n\n"+lines.join("\n")+(ps.length>8? "\n외 "+(ps.length-8)+"건":"")+"\n\n비고는 ERP에만 저장됩니다. ERP에 실제로 저장됩니다. 진행할까요?"))) return;
+    if(!(await ask("신규 "+ps.length+"건을 ERP와 WorksAdmin에 등록합니다.\n\n"+lines.join("\n")+(ps.length>8? "\n외 "+(ps.length-8)+"건":"")+"\n\n비고는 ERP에만 저장됩니다. ERP에 실제로 저장됩니다. 진행할까요?"))) return;
     var mn = r.st, mx = r.en; ps.forEach(function(x){ if(x.date<mn) mn = x.date; if(x.date>mx) mx = x.date; });
     r.st = mn; r.en = mx; $("erp-start").value = mn; $("erp-end").value = mx;
-    await erpRegister(ps, true, true);
-    var okp = ps.filter(function(x){ return x._res==="ok" || x._res==="dup"; }).map(function(x){ return Object.assign({}, x, {cat:"wa"}); });
-    if(okp.length) await erpDirect(okp, true, true);
-    else await tell("WorksAdmin 등록이 모두 실패해서 ERP에는 저장하지 않았습니다.");
-    var failed = {}; ps.forEach(function(x){ if(!(x._res==="ok" || x._res==="dup")) failed[x.n.k] = 1; });
+    var cl = ps.map(function(x){ return Object.assign({}, x, {cat:"wa"}); });
+    await erpDirect(cl, true, true);
+    var eok = ps.filter(function(x,i){ return cl[i]._eres==="ok"; });
+    if(eok.length){
+      var wl = eok.map(function(x){ return Object.assign({}, x, {cat:"add"}); });
+      await erpRegister(wl, true, true);
+    }
+    var failed = {}; ps.forEach(function(x,i){ if(cl[i]._eres!=="ok") failed[x.n.k] = 1; });
     EP.newRows = EP.newRows.filter(function(n){ return failed[n.k]; });
     did = true;
   }
