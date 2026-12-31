@@ -151,7 +151,12 @@ tr.rq.sel{background:#dbeafe}
 .erpt td{border:1px solid #e5e9f0;padding:4px 8px;white-space:nowrap}
 .erpt tr.erp-wa td:first-child{color:#4338ca;font-weight:bold}.erpt tr.erp-add td:first-child{color:#047857;font-weight:bold}
 .erpt tr.erp-diff td:first-child{color:#b45309;font-weight:bold}.erpt tr.erp-same td{color:#6b7280}
-.erpt tr.erp-new td{background:#fffbeb}.erpt tr.erp-new td:first-child{color:#b45309;font-weight:bold}.erpt .nw{font-size:12px;padding:2px 4px}
+.erpt tr.erp-new td{background:#fffbeb}.erpt tr.erp-new td:first-child{color:#b45309;font-weight:bold}.erpt .nw{font-size:12px;padding:2px 4px}.nw-codebtn{min-width:96px;text-align:left;background:#fff;border:1px solid #cbd5e1;border-radius:4px;cursor:pointer}
+.cdpop{position:absolute;z-index:99999;background:#fff;border:1px solid #cbd5e1;border-radius:8px;box-shadow:0 6px 18px rgba(0,0,0,.18);overflow:auto;min-width:230px;font-size:13px}
+.cdpop .cdhd{font-size:11px;color:#94a3b8;padding:6px 10px 3px;background:#f8fafc;position:sticky;top:0}
+.cdpop .cdi{display:flex;align-items:center;gap:8px;padding:4px 10px;cursor:pointer}.cdpop .cdi:hover{background:#eff6ff}
+.cdpop .cdi .cn{flex:1;color:#6b7280}.cdpop .cdi.m .cn{color:#15803d;font-weight:600}
+.cdpop .cdst{color:#f59e0b;width:16px;text-align:center;font-size:15px}.cdpop .cdar span{color:#64748b;padding:0 4px}.cdpop .cdar span:hover{color:#111}
 .erp-chip{padding:3px 10px;border-radius:12px;background:#e5e9f0;font-size:12px}.erp-chip.on{background:var(--blue);color:#fff;border-color:var(--blue)}
 .tabs{display:flex;gap:4px;margin-bottom:6px}
 .tabs button{padding:6px 16px;font-weight:bold;border-radius:4px 4px 0 0;background:#e5e9f0}
@@ -415,7 +420,7 @@ table.lvt td.today .dn{font-weight:bold;color:#fff;background:#2563eb;border-rad
 <script>
 "use strict";
 /* ───────── 상수 ───────── */
-var APP_VERSION = "web 4.24";
+var APP_VERSION = "web 4.25";
 var GUIDES = {1:"https://sdypaperbanwol.github.io/material-form-banwol-/dyworks-guide.html", 2:"https://sdypaperbanwol.github.io/material-form-banwol-/banwol-attendance-guide.html"};
 var MASTER_VAL = "__master__";
 var guideNo = 1;
@@ -2452,6 +2457,8 @@ async function openSettings(){
     (canSms()? '<div style="font-weight:bold;margin:16px 0 4px">ERP 연결 설정 <span style="font-weight:normal;color:var(--sub);font-size:12px">· 사업장관리자 이상만 보임 · 이 PC에만 저장</span></div>'+
       '<div id="erp-st" style="font-size:12px;margin-bottom:4px"></div>'+
       '<textarea id="erp-prof" rows="4" style="width:100%;box-sizing:border-box" placeholder="연결 설정 블록(JSON)을 붙여넣으세요. 저장하면 내용은 다시 보여주지 않습니다."></textarea>'+
+      '<div style="font-weight:bold;margin:10px 0 2px">ERP 근태코드 목록 <span style="font-weight:normal;color:var(--sub);font-size:12px">(한 줄에 하나: 코드 이름. ERP 화면에서 복사해 붙여넣기)</span></div>'+
+      '<textarea id="erp-codes" rows="5" style="width:100%;box-sizing:border-box">'+esc(erpCodeText())+'</textarea>'+
       '<label style="font-weight:normal;font-size:12px"><input type="checkbox" id="erp-del"> 저장된 ERP 연결 설정 지우기</label>' : '')+
     '<div style="color:var(--sub);font-size:12px;margin-top:10px">※ 이 PC에만 저장됩니다. 다른 PC·다른 사람은 각자 설정해야 합니다.</div>';
   if(canSms()){
@@ -2511,6 +2518,7 @@ async function openSettings(){
       var sec = box.querySelector("#sms-secret").value.trim(); if(sec) patch.sms_secret = sec;
       patch.sms_msg_in = box.querySelector("#sms-m-in").value.trim(); patch.sms_msg_out = box.querySelector("#sms-m-out").value.trim(); patch.sms_msg_both = box.querySelector("#sms-m-both").value.trim(); patch.sms_msg_sign = box.querySelector("#sms-m-sign").value.trim();
       patch.sms_phones = box.querySelector("#sms-phones").value;
+      patch.erp_codes = box.querySelector("#erp-codes").value.trim();
       if(box.querySelector("#erp-del").checked) patch.erp_profile = null; else if(erpNew) patch.erp_profile = erpNew;
     }
     await saveCfg(patch);
@@ -2973,26 +2981,36 @@ async function erpFind(p, id, from, to){
   }
   return rows;
 }
+var ERP_CMP_NAMES = ["파견근무","출장","서울출장","노사협의","보건휴가","보건반일","월차휴가","산재휴가","휴직","육아휴직","무급휴가"];   /* 연결 설정에 없는 코드 중 WA '기타'와 비교에 넣는 이름 */
+function erpCodeText(){ return String((S.cfg&&S.cfg.erp_codes)||""); }
 function erpMaps(p){
-  var e2 = {}, w2e = {};
+  var e2 = {}, w2e = {}, x2 = {}, all = {}, list = [];
   p.leaves.forEach(function(l){ e2[l.erp] = l; (l.wa||[]).forEach(function(w){ w2e[String(w)] = l.erp; }); });
-  return {e2:e2, w2e:w2e};
+  var fb = p.leaves.filter(function(l){ return l.erpName==="기타"; })[0] || null;
+  erpCodeText().split(/\r?\n/).forEach(function(ln){
+    var m = ln.match(/^\s*([A-Za-z]\d+)\s+(\S.*?)\s*$/); if(!m || all[m[1]]) return;
+    var l = e2[m[1]] || {erp:m[1], erpName:m[2], reg:(fb? fb.reg : null), hours:8, wa:[], other:true};
+    all[m[1]] = l; list.push({erp:m[1], name:m[2], l:l});
+    if(l.other && ERP_CMP_NAMES.indexOf(m[2])>=0) x2[m[1]] = l;
+  });
+  p.leaves.forEach(function(l){ if(!all[l.erp]){ all[l.erp] = l; list.push({erp:l.erp, name:l.erpName||l.erp, l:l}); } });
+  return {e2:e2, w2e:w2e, x2:x2, all:all, list:list, fb:fb, eff:function(c){ c = String(c||""); return e2[c]? c : (x2[c] && fb? fb.erp : ""); }};
 }
 function erpCompare(p, erpRows, waRows){
   var F = p.fields, mp = erpMaps(p), byE = {}, byW = {};
   erpRows.forEach(function(r){
-    var c = String(r[F.code]||""); if(!mp.e2[c]) return;
+    var c = String(r[F.code]||""); if(!mp.e2[c] && !mp.x2[c]) return;
     var k = String(r[F.emp]||"")+"|"+String(r[F.date]||"").slice(0,10);
     (byE[k] = byE[k]||[]).push(r);
   });
   waRows.forEach(function(x){ var k = String(x.emp_no||"")+"|"+String(x.leave_date||"").slice(0,10); (byW[k] = byW[k]||[]).push(x); });
   var out = [];
   Object.keys(byE).forEach(function(k){
-    var rs = byE[k], r = rs[0], ws = byW[k], l = mp.e2[String(r[F.code])];
+    var rs = byE[k], r = rs[0], ws = byW[k], l = mp.e2[String(r[F.code])] || mp.x2[String(r[F.code])];
     var base = {date:k.split("|")[1], emp:k.split("|")[0], name:String(r[F.name]||""), dept:String(r[F.dept]||""), erpName:l.erpName||l.erp, erpRow:r, leave:l};
     if(!ws){ out.push(Object.assign(base, {cat:"add"})); return; }
     var codes = ws.map(function(x){ return mp.w2e[String(x.leave_code_id)]; });
-    var hit = rs.some(function(q){ return codes.indexOf(String(q[F.code]))>=0; });
+    var hit = rs.some(function(q){ return codes.indexOf(mp.eff(q[F.code]))>=0; });
     out.push(Object.assign(base, {cat: hit? "same":"diff", waName:String(ws[0].leave_name||""), dept: base.dept||String(ws[0].department_name||"")}));
   });
   Object.keys(byW).forEach(function(k){
@@ -3158,9 +3176,22 @@ function erpResolve(text){
   var nm = t.split(/\s+/)[0], hit = cs.filter(function(x){ return x.nm===nm; });
   return hit.length===1? hit[0] : null;
 }
+function erpCodeOpts(){
+  var p = erpProf(); if(!p) return {fav:[], rest:[], by:{}};
+  var mp = erpMaps(p), by = {}, ok = [];
+  mp.list.forEach(function(c){ if(c.l.reg!=null){ by[c.erp] = c; ok.push(c); } });
+  var fv = S.cfg.erp_fav;
+  if(!Array.isArray(fv)){
+    fv = ok.filter(function(c){ return !c.l.other; }).map(function(c){ return c.erp; });
+    ["출장","서울출장","노사협의","기타"].forEach(function(nm){ ok.forEach(function(c){ if(c.name===nm && fv.indexOf(c.erp)<0) fv.push(c.erp); }); });
+  }
+  fv = fv.filter(function(c, i){ return by[c] && fv.indexOf(c)===i; });
+  return {fav:fv.map(function(c){ return by[c]; }), rest:ok.filter(function(c){ return fv.indexOf(c.erp)<0; }), by:by, favCodes:fv};
+}
+function erpCodeName(code){ var o = erpCodeOpts(); return o.by[code]? o.by[code].name : ""; }
 function erpNewRowHtml(n){
-  var p = erpProf() || {}, mp = erpMaps(p), opts = Object.keys(mp.e2).map(function(k){ return mp.e2[k]; }).filter(function(l){ return l.reg!=null; });
-  var sel = '<select class="nw nw-code"><option value="">선택</option>'+opts.map(function(l){ return '<option value="'+esc(l.erp)+'"'+(n.code===l.erp?" selected":"")+'>'+esc(l.erpName||l.erp)+'</option>'; }).join("")+'</select>';
+  var nm = n.code? erpCodeName(n.code) : "";
+  var sel = '<button type="button" class="nw nw-codebtn">'+(nm? esc(nm) : '<span style="color:#9ca3af">선택</span>')+' ▾</button>';
   return '<tr class="erp-new" data-n="'+n.k+'"><td><input type="checkbox" class="erp-ck" data-id="n'+n.k+'"'+(EP.sel&&EP.sel["n"+n.k]?" checked":"")+'></td><td>신규</td>'+
     '<td><input type="date" class="nw nw-date" value="'+esc(n.date)+'"></td>'+
     '<td class="c-emp">'+(n.emp? esc(n.emp) : '<span style="color:#b91c1c">직원 선택</span>')+'</td>'+
@@ -3179,6 +3210,45 @@ function erpAddRow(){
   EP.newRows.push({k:k, date:ymd(new Date()), text:"", emp:"", name:"", dept:"", code:"", note:""});
   EP.sel = EP.sel||{}; EP.sel["n"+k] = 1;
   erpDraw();
+}
+var CDP = null;
+function erpCodeClose(){ if(CDP){ CDP.el.remove(); document.removeEventListener("mousedown", CDP.out, true); window.removeEventListener("resize", erpCodeClose); CDP = null; } }
+function erpCodeDraw(){
+  if(!CDP) return;
+  var o = erpCodeOpts(), h = "";
+  function row(c, isFav, i){
+    return '<div class="cdi'+(c.l.other? "" : " m")+'" data-c="'+esc(c.erp)+'"><span class="cdst" data-act="fav" title="즐겨찾기">'+(isFav? "★" : "☆")+'</span><span class="cn">'+esc(c.name)+'</span>'+
+      (isFav? '<span class="cdar"><span data-act="up" title="위로">▲</span><span data-act="dn" title="아래로">▼</span></span>' : '')+'</div>';
+  }
+  h += '<div class="cdhd">즐겨찾기 (★ 눌러 추가·삭제, ▲▼ 순서)</div>'+(o.fav.length? o.fav.map(function(c,i){ return row(c, true, i); }).join("") : '<div class="cdhd" style="color:#b91c1c">없음</div>');
+  h += '<div class="cdhd">전체 <span style="color:#15803d">■</span> WA 연동  <span style="color:#6b7280">■</span> ERP만 (WA에는 기타)</div>'+o.rest.map(function(c){ return row(c, false); }).join("");
+  CDP.el.innerHTML = h;
+}
+function erpCodeSaveFav(list){ saveCfg({erp_fav:list}); }
+function erpCodeOpen(btn){
+  erpCodeClose();
+  var o = erpNewRowOf(btn); if(!o || !o.n) return;
+  var el = document.createElement("div"); el.className = "cdpop"; document.body.appendChild(el);
+  var r = btn.getBoundingClientRect(), W = window.innerWidth, H = window.innerHeight;
+  el.style.left = Math.max(4, Math.min(r.left, W-250))+"px";
+  var below = H - r.bottom, top = below>=260 || below>=r.top ? r.bottom+2 : Math.max(4, r.top-2-Math.min(340, r.top-8));
+  el.style.top = (top+window.scrollY)+"px"; el.style.maxHeight = Math.max(180, Math.min(340, (below>=260||below>=r.top? below-8 : r.top-12)))+"px";
+  var out = function(e){ if(CDP && !CDP.el.contains(e.target)) erpCodeClose(); };
+  CDP = {el:el, n:o.n, out:out};
+  document.addEventListener("mousedown", out, true); window.addEventListener("resize", erpCodeClose);
+  el.addEventListener("click", function(e){
+    var it = e.target.closest(".cdi"); if(!it || !CDP) return;
+    var code = it.getAttribute("data-c"), act = e.target.getAttribute("data-act"), op = erpCodeOpts(), fv = op.favCodes.slice();
+    if(act){
+      var i = fv.indexOf(code);
+      if(act==="fav"){ if(i>=0) fv.splice(i,1); else fv.push(code); }
+      else if(act==="up" && i>0){ fv.splice(i,1); fv.splice(i-1,0,code); }
+      else if(act==="dn" && i>=0 && i<fv.length-1){ fv.splice(i,1); fv.splice(i+1,0,code); }
+      erpCodeSaveFav(fv); var st = el.scrollTop; erpCodeDraw(); el.scrollTop = st; return;
+    }
+    CDP.n.code = code; erpCodeClose(); erpDraw();
+  });
+  erpCodeDraw(); el.scrollTop = 0;
 }
 function erpNewRowOf(el){ var tr = el.closest("tr.erp-new"); if(!tr) return null; var k = +tr.getAttribute("data-n"); return {tr:tr, n:(EP.newRows||[]).filter(function(x){ return x.k===k; })[0]}; }
 function erpNewInput(e){
@@ -3223,7 +3293,7 @@ async function erpDirect(pick, quiet, noAsk){
     await erpLogin(p, id, pw);
     erpMsg("이미 등록된 건 확인 중..."); step = "저장 전 조회";
     var F = p.fields, mp = erpMaps(p), now = await erpFind(p, id, r.st, r.en), have = {};
-    now.forEach(function(q){ if(mp.e2[String(q[F.code]||"")]) have[String(q[F.emp]||"")+"|"+String(q[F.date]||"").slice(0,10)] = 1; });
+    now.forEach(function(q){ if(mp.e2[String(q[F.code]||"")] || mp.x2[String(q[F.code]||"")]) have[String(q[F.emp]||"")+"|"+String(q[F.date]||"").slice(0,10)] = 1; });
     var todo = cand.filter(function(x){ if(have[x.emp+"|"+x.date]){ skipped++; x._eres = "ok"; return false; } return true; });
     step = "저장";
     var K = sv.rowKeys, rows = todo.map(function(x){
@@ -3321,7 +3391,7 @@ async function erpSave(){
   if(nr.length){
     if(!p.save){ await tell("ERP 연결 설정에 바로 등록(save) 항목이 없습니다."); return; }
     var mp = erpMaps(p), hr = S.cfg.erp_hr||{}, seen = {};
-    var ps = []; nr.forEach(function(n){ var k = n.emp+"|"+n.date; if(seen[k]) return; seen[k] = 1; var l = mp.e2[n.code], h = hr[n.emp]||{}; ps.push({cat:"add", date:n.date, emp:n.emp, name:n.name, dept:h.dn||n.dept, leave:l, reason:n.note||"", n:n}); });
+    var ps = []; nr.forEach(function(n){ var k = n.emp+"|"+n.date; if(seen[k]) return; seen[k] = 1; var l = mp.all[n.code] || mp.e2[n.code], h = hr[n.emp]||{}; ps.push({cat:"add", date:n.date, emp:n.emp, name:n.name, dept:h.dn||n.dept, leave:l, reason:n.note||"", n:n}); });
     var lines = ps.slice(0,8).map(function(x){ return x.date+" "+x.name+" ("+x.emp+") "+(x.leave.erpName||x.leave.erp)+(x.reason? " / 비고: "+x.reason : ""); });
     if(!(await ask("신규 "+ps.length+"건을 ERP와 WorksAdmin에 등록합니다.\n\n"+lines.join("\n")+(ps.length>8? "\n외 "+(ps.length-8)+"건":"")+"\n\n비고는 ERP에만 저장됩니다. ERP에 실제로 저장됩니다. 진행할까요?"))) return;
     var mn = r.st, mx = r.en; ps.forEach(function(x){ if(x.date<mn) mn = x.date; if(x.date>mx) mx = x.date; });
@@ -3350,7 +3420,9 @@ $("erp-run").onclick = function(){ erpRun(); }; $("erp-hr").onclick = erpHrRefre
 $("erp-kw").oninput = erpDraw;
 $("erp-add").onclick = erpAddRow;
 $("erp-box").addEventListener("input", erpNewInput);
-$("erp-box").addEventListener("click", function(e){ if(e.target && e.target.classList && e.target.classList.contains("nw-del")) erpNewInput(e); });
+$("erp-box").addEventListener("click", function(e){ var t = e.target; if(!t || !t.classList) return;
+  if(t.classList.contains("nw-del")) erpNewInput(e);
+  else if(t.classList.contains("nw-codebtn")){ e.preventDefault(); erpCodeOpen(t); } });
 $("erp-filter").onchange = function(){ EP.filter = this.value; erpDraw(); };
 $("erp-who").onkeydown = function(e){ if(e.key==="Enter") erpRun(); };
 $("erp-box").addEventListener("change", function(e){
