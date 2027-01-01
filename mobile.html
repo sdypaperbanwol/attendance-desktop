@@ -414,7 +414,7 @@ header.top{padding:6px 10px}
 <script>
 "use strict";
 /* ───────── 상수 ───────── */
-var APP_VERSION = "mobile 3.7";
+var APP_VERSION = "mobile 3.8";
 var APP_NUM = 7;  // 원격 중지 스위치(minVersion) 비교용
 var SWITCH_URL = "https://raw.githubusercontent.com/sdypaperbanwol/attendance-switch/main/status.json";
 var GUIDES = {1:"https://sdypaperbanwol.github.io/material-form-banwol-/dyworks-guide.html", 2:"https://sdypaperbanwol.github.io/material-form-banwol-/banwol-attendance-guide.html"};
@@ -2230,6 +2230,7 @@ function lvDay(){
   var dw = dowOf(LV.sel);
   var h = '<h4>'+esc(LV.sel)+(dw?" ("+esc(dw)+")":"")+' · '+list.length+'명</h4>';
   if(!list.length) h += '<div style="color:var(--sub);font-size:12px">이 날 휴가자가 없습니다.</div>';
+  list = list.filter(function(r){return !r._lvpend;}).concat(list.filter(function(r){return r._lvpend;}));
   list.forEach(function(r){
     var d = reqData(r)||{};
     h += '<div class="it" data-id="'+esc(r.id)+'"><span><span class="nm">'+esc(r.employee_name||"-")+'</span> <span class="sb">'+esc(r.department_name||"")+'</span></span>'+

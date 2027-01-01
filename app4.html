@@ -421,7 +421,7 @@ table.lvt td.today .dn{font-weight:bold;color:#fff;background:#2563eb;border-rad
 <script>
 "use strict";
 /* ───────── 상수 ───────── */
-var APP_VERSION = "web 4.28";
+var APP_VERSION = "web 4.29";
 var GUIDES = {1:"https://sdypaperbanwol.github.io/material-form-banwol-/dyworks-guide.html", 2:"https://sdypaperbanwol.github.io/material-form-banwol-/banwol-attendance-guide.html"};
 var MASTER_VAL = "__master__";
 var guideNo = 1;
@@ -2212,6 +2212,7 @@ function lvDay(){
   var dw = dowOf(LV.sel);
   var h = '<h4>'+esc(LV.sel)+(dw?" ("+esc(dw)+")":"")+' · '+list.length+'명</h4>';
   if(!list.length) h += '<div style="color:var(--sub);font-size:12px">이 날 휴가자가 없습니다.</div>';
+  list = list.filter(function(r){return !r._lvpend;}).concat(list.filter(function(r){return r._lvpend;}));
   list.forEach(function(r){
     var d = reqData(r)||{};
     h += '<div class="it" data-id="'+esc(r.id)+'"><span><span class="nm">'+esc(r.employee_name||"-")+'</span> <span class="sb">'+esc(r.department_name||"")+'</span></span>'+
