@@ -206,6 +206,7 @@ table.lvt td.today .dn{font-weight:bold;color:#fff;background:#2563eb;border-rad
 .lvc{display:none;margin-top:2px;padding:0 6px;border-radius:8px;font-size:11px;font-weight:bold;text-align:center}
 .lvc.w{background:#fef3c7;color:#92400e}
 .lvc.o{background:#dcfce7;color:#166534}
+.lvc.z{visibility:hidden}
 .lvlg{font-size:12px;color:var(--sub);display:inline-flex;align-items:center;gap:4px}
 .lvlg i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-left:6px}
 .lvday{margin-top:6px;background:#fff;border:1px solid var(--line);border-radius:4px;padding:8px 10px;max-height:34%;overflow:auto}
@@ -413,7 +414,7 @@ header.top{padding:6px 10px}
 <script>
 "use strict";
 /* ───────── 상수 ───────── */
-var APP_VERSION = "mobile 3.6";
+var APP_VERSION = "mobile 3.7";
 var APP_NUM = 7;  // 원격 중지 스위치(minVersion) 비교용
 var SWITCH_URL = "https://raw.githubusercontent.com/sdypaperbanwol/attendance-switch/main/status.json";
 var GUIDES = {1:"https://sdypaperbanwol.github.io/material-form-banwol-/dyworks-guide.html", 2:"https://sdypaperbanwol.github.io/material-form-banwol-/banwol-attendance-guide.html"};
@@ -2212,8 +2213,8 @@ function lvRender(){
     list.slice(0,3).forEach(function(r){ h += '<span class="lvn '+(r._lvpend?"w":"o")+'" data-id="'+esc(r.id)+'">'+esc(r.employee_name||"-")+'</span>'; });
     if(list.length>3) h += '<span class="lvn" style="color:var(--sub)">외 '+(list.length-3)+'명</span>';
     var nw = list.filter(function(r){return r._lvpend;}).length, no = list.length-nw;
-    if(no) h += '<span class="lvc o">휴가 '+no+'</span>';
-    if(nw) h += '<span class="lvc w">대기 '+nw+'</span>';
+    h += no? '<span class="lvc o">휴가 '+no+'</span>' : '<span class="lvc z">&nbsp;</span>';
+    h += nw? '<span class="lvc w">대기 '+nw+'</span>' : '<span class="lvc z">&nbsp;</span>';
     h += '</td>';
     cellN++;
     if(cellN%7===0 && d<dim) h += '</tr><tr>';
