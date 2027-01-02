@@ -151,7 +151,7 @@ tr.rq.sel{background:#dbeafe}
 .erpt{border-collapse:collapse;width:100%;font-size:13px}
 .erpt th{position:sticky;top:0;background:#eef1f6;border:1px solid #d5dae3;padding:5px 8px;text-align:left;white-space:nowrap}
 .erpt td{border:1px solid #e5e9f0;padding:4px 8px;white-space:nowrap}
-.erpd th,.erpd td{text-align:center}.erpd td.cm-ok{color:#047857}.erpd td.cm-warn{color:#b45309;font-weight:bold}.erpd td.cm-bad{color:#b91c1c;font-weight:bold}.rawg b{margin-right:4px}.erpt tr.dr{cursor:pointer}.erpt tr.dr:hover td{background:#f3f6fb}.erpt tr.dr.open td{background:#eaf0fb}.erpt td.z{color:#b0b6c0}.erpt tr.raw td{white-space:normal;background:#f8fafc;padding:8px 12px}.rawg{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:2px 14px;font-size:12px}.rawg b{color:#475569;font-weight:normal}.erpt tr.erp-wa td:first-child{color:#4338ca;font-weight:bold}.erpt tr.erp-add td:first-child{color:#047857;font-weight:bold}
+.erpd th,.erpd td{text-align:center}.erpd td.cm-ok{color:#047857}.erpd td.cm-warn{color:#b45309;font-weight:bold}.erpd td.cm-bad{color:#b91c1c;font-weight:bold}.rawg b{margin-right:4px}.erpt tr.raw td{text-align:left!important}.rawd{display:flex;gap:28px;flex-wrap:wrap;text-align:left}.rawd>div{flex:1;min-width:200px}.rawd b{display:inline-block;min-width:96px;color:#475569;font-weight:normal}.rawt{font-weight:bold;margin-bottom:4px}.erpd td.cm-ok,.erpd td.cm-warn,.erpd td.cm-bad{white-space:normal;min-width:200px}.erpt tr.dr{cursor:pointer}.erpt tr.dr:hover td{background:#f3f6fb}.erpt tr.dr.open td{background:#eaf0fb}.erpt td.z{color:#b0b6c0}.erpt tr.raw td{white-space:normal;background:#f8fafc;padding:8px 12px}.rawg{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:2px 14px;font-size:12px}.rawg b{color:#475569;font-weight:normal}.erpt tr.erp-wa td:first-child{color:#4338ca;font-weight:bold}.erpt tr.erp-add td:first-child{color:#047857;font-weight:bold}
 .erpt tr.erp-diff td:first-child{color:#b45309;font-weight:bold}.erpt tr.erp-same td{color:#6b7280}
 .erpt tr.erp-new td{background:#fffbeb}.erpt tr.erp-new td:first-child{color:#b45309;font-weight:bold}.erpt .nw{font-size:12px;padding:2px 4px}.nw-codebtn{min-width:96px;text-align:left;background:#fff;border:1px solid #cbd5e1;border-radius:4px;cursor:pointer}
 .cdpop{position:absolute;z-index:99999;background:#fff;border:1px solid #cbd5e1;border-radius:8px;box-shadow:0 6px 18px rgba(0,0,0,.18);overflow:auto;min-width:230px;font-size:13px}
@@ -424,7 +424,7 @@ table.lvt td.today .dn{font-weight:bold;color:#fff;background:#2563eb;border-rad
 <script>
 "use strict";
 /* ───────── 상수 ───────── */
-var APP_VERSION = "web 4.35";
+var APP_VERSION = "web 4.36";
 var GUIDES = {1:"https://sdypaperbanwol.github.io/material-form-banwol-/dyworks-guide.html", 2:"https://sdypaperbanwol.github.io/material-form-banwol-/banwol-attendance-guide.html"};
 var MASTER_VAL = "__master__";
 var guideNo = 1;
@@ -3282,7 +3282,7 @@ async function dutyRun(){
     var seen = {};
     rows.forEach(function(r){
       var day = dutyDay(F.date? r[F.date] : ""), emp = String(F.emp? r[F.emp] : ""); seen[day+"|"+emp] = 1;
-      r.__cmp = WA[day]? dutyCmpRow(d, r, WA[day][emp]) : {st:"na", text:""};
+      r.__wa = WA[day]? WA[day][emp] : null; r.__cmp = WA[day]? dutyCmpRow(d, r, WA[day][emp]) : {st:"na", text:""};
     });
     var extra = 0;
     EP.duty = {rows:rows, from:st, to:en}; EP.dopen = {}; EP.dfilter = "all";
@@ -3293,18 +3293,27 @@ async function dutyRun(){
 }
 
 function dutyDay(v){ var x = String(v==null? "" : v).replace(/\D/g,""); return x.length===8? x.slice(0,4)+"-"+x.slice(4,6)+"-"+x.slice(6) : ""; }
-/* WA 수정출퇴근이 ERP 정규 시간대(시작/종료)와 맞는지만 본다. 연장이 있으면 ERP 종료 + 연장시간이 WA 수정퇴근이어야 한다 */
+/* WA 비콘 출퇴근 vs ERP 출근1·퇴근1 (ERP가 20분 넘게 늦게 출근 / 20분 넘게 일찍 퇴근이면 다름, 일찍 출근·늦은 퇴근은 시각으로 안 봄) + 연장시간 비교 */
+var DUTY_TOL = 20;
 function dutyCmpRow(d, row, w){
   var F = d.fields||{}, g = function(k){ return F[k]? row[F[k]] : undefined; };
   if(!w) return {st:"na", text:""};
-  var ws = dutyMin(w.adj_start), we = dutyMin(w.adj_end), ns = dutyMin(g("nStart")), ne = dutyMin(g("nEnd"));
-  if(ws==null || we==null || ns==null || ne==null) return {st:"na", text:""};
-  var ext = Number(g("ext")); if(isNaN(ext)) ext = 0;
-  var ee = ne + Math.round(ext*60), msg = [];
-  var md = function(x){ return ((x%1440)+1440)%1440; };
-  if(md(ws)!==md(ns)) msg.push("출근 WA "+dutyClock(ws)+" / ERP "+dutyClock(ns));
-  if(md(we)!==md(ee)) msg.push("퇴근 WA "+dutyClock(we)+" / ERP "+dutyClock(ee)+(ext? " (종료 "+dutyClock(ne)+" + 연장 "+dutyFmt(ext)+")" : ""));
-  return msg.length? {st:"bad", text:msg.join(", ")} : {st:"ok", text:"일치"};
+  var num = function(k){ var v = g(k); if(v===undefined || v===null || v==="") return 0; var n = Number(v); return isNaN(n)? 0 : n; };
+  var es = dutyMin(g("start")), ee = dutyMin(g("end")), wb = dutyMin(w.check_in), we = dutyMin(w.check_out);
+  var eo = num("ext")+num("hday")+num("hext"), wo = (Number(w.overtime_minutes_raw)||0)/60;
+  if(es==null && ee==null && eo===0 && wo===0) return {st:"na", text:""};
+  var nd = function(x){ return ((x%1440)+1440+720)%1440-720; };   /* -12시간~+12시간 사이로 */
+  var bad = [], warn = [];
+  if(es!=null && wb!=null){ var a = nd(es-wb); if(a>DUTY_TOL) bad.push("출근 ERP "+dutyClock(es)+"가 WA "+dutyClock(wb)+"보다 "+a+"분 늦음"); }
+  if(ee!=null && we!=null){ var c = nd(we-ee); if(c>DUTY_TOL) bad.push("퇴근 ERP "+dutyClock(ee)+"가 WA "+dutyClock(we)+"보다 "+c+"분 빠름"); }
+  var df = wo-eo;
+  if(Math.abs(df)>1e-9){
+    var t = "연장 WA "+dutyFmt(wo)+" / ERP "+dutyFmt(eo);
+    if(Math.abs(Math.abs(df)-1)<1e-9) warn.push(t+" (1시간 차이, 휴게 가능)"); else bad.push(t);
+  }
+  if(bad.length) return {st:"bad", text:bad.concat(warn).join(", ")};
+  if(warn.length) return {st:"warn", text:warn.join(", ")};
+  return {st:"ok", text:"일치"+(wb==null||we==null? " (WA 비콘 없음)" : "")};
 }
 /* 화면에 보일 열: 연결 설정 duty.columns [{t:제목, f:필드, type:text|date|time|num|code|map, names:{값:표시}, m:분필드}] — 없으면 fields 로 기본 열만 */
 function dutyCols(d){
@@ -3345,13 +3354,17 @@ function dutyDraw(){
     var open = EP.dopen && EP.dopen[i], row = r.rows[i], cp = row.__cmp||{st:"na",text:""};
     h += '<tr class="dr'+(open?" open":"")+'" data-i="'+i+'">'+cells[i].map(function(x){ return '<td>'+esc(x.s)+'</td>'; }).join("")+'<td class="cm-'+cp.st+'">'+esc(cp.text)+'</td></tr>';
     if(open){
-      var ks = Object.keys(row).filter(function(k){ return k.indexOf("__")!==0; }), known = {}, kh = "";
-      cols.forEach(function(c, ci){ known[c.f] = 1; var x = cells[i][ci]; if(x.s!=="") kh += '<div><b>'+esc(c.t)+'</b> '+esc(x.s)+'</div>'; });
-      var rest = ks.filter(function(k){ return !known[k] && String(row[k]==null? "" : row[k])!==""; });
-      h += '<tr class="raw"><td colspan="'+(cols.length+1)+'"><div class="rawg">'+kh+'</div>'+(rest.length? '<details style="margin-top:6px"><summary style="cursor:pointer;color:#64748b;font-size:12px">나머지 원본 값 ('+rest.length+')</summary><div class="rawg" style="margin-top:4px">'+rest.map(function(k){ return '<div><b>'+esc(k)+'</b> '+esc(String(row[k]))+'</div>'; }).join("")+'</div></details>' : '')+'</td></tr>';
+      var ks = Object.keys(row).filter(function(k){ return k.indexOf("__")!==0 && String(row[k]==null? "" : row[k])!==""; }), wa = row.__wa, F2 = d.fields||{};
+      var fv = function(k){ return F2[k]? row[F2[k]] : ""; }, ck = function(v){ var m = dutyMin(v); return m==null? "-" : dutyClock(m); };
+      var stc = cols.filter(function(c){ return c.type==="code"; })[0], stt = stc? dutyCell(stc, row, cm).s : "";
+      var ln = function(k, v){ return '<div><b>'+esc(k)+'</b>'+esc(v)+'</div>'; };
+      var erpH = ln("출근1", ck(fv("start")))+ln("퇴근1", ck(fv("end")))+ln("정규 시간대", ck(fv("nStart"))+" ~ "+ck(fv("nEnd")))+ln("상태", stt||"-")+ln("연장+휴일+휴연", dutyFmt((Number(fv("ext"))||0)+(Number(fv("hday"))||0)+(Number(fv("hext"))||0))+"시간");
+      var waH = wa? ln("비콘 출근", ck(wa.check_in))+ln("비콘 퇴근", ck(wa.check_out))+ln("수정 출근", ck(wa.adj_start))+ln("수정 퇴근", ck(wa.adj_end))+ln("연장", dutyFmt((Number(wa.overtime_minutes_raw)||0)/60)+"시간") : '<div style="color:#94a3b8">WorksAdmin에 이 사람의 기록이 없습니다(조회 범위 밖일 수 있음)</div>';
+      h += '<tr class="raw"><td colspan="'+(cols.length+1)+'"><div class="rawd"><div><div class="rawt">ERP</div>'+erpH+'</div><div><div class="rawt">WorksAdmin</div>'+waH+'</div><div style="flex:2"><div class="rawt">판정</div><div>'+esc(cp.text||"비교하지 않음")+'</div><div style="margin-top:6px;color:#94a3b8;font-size:12px">기준: ERP 출근1이 WA 비콘보다 '+DUTY_TOL+'분 넘게 늦거나, ERP 퇴근1이 WA 비콘보다 '+DUTY_TOL+'분 넘게 빠르면 다름. 연장은 WA 연장과 ERP 연장+휴일+휴연 비교.</div></div></div>'+
+        '<details style="margin-top:8px"><summary style="cursor:pointer;color:#64748b;font-size:12px">원본 값 (개발용, 영어) '+ks.length+'개</summary><div class="rawg" style="margin-top:4px;text-align:left">'+ks.map(function(k){ return '<div><b>'+esc(k)+'</b> '+esc(String(row[k]))+'</div>'; }).join("")+'</div></details></td></tr>';
     }
   });
-  box.innerHTML = h+'</tbody></table><div class="hint">※ WA 비교: WorksAdmin 수정출퇴근이 ERP 정규 시간(시작·종료, 연장이 있으면 종료+연장)과 같은지만 봅니다. 수정출퇴근이 없거나 ERP에 시작·종료가 없는 날은 비교하지 않습니다. 행을 누르면 원본 값이 펼쳐집니다.</div>';
+  box.innerHTML = h+'</tbody></table><div class="hint">※ WA 비교: WorksAdmin 비콘 출퇴근과 ERP 출근1·퇴근1이 20분 넘게 어긋나는지(ERP 출근이 늦거나 퇴근이 빠른 쪽만), 연장시간이 같은지 봅니다. 행을 누르면 근거가 펼쳐집니다.</div>';
 }
 function erpNoteKey(x){ return x.emp+"|"+x.date+"|"+x.leave.erp; }
 function erpNoteVal(x){ var k = erpNoteKey(x), n = EP.notes||{}; return n[k]!==undefined? n[k] : (x.reason||""); }
