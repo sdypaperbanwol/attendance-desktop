@@ -424,7 +424,7 @@ table.lvt td.today .dn{font-weight:bold;color:#fff;background:#2563eb;border-rad
 <script>
 "use strict";
 /* ───────── 상수 ───────── */
-var APP_VERSION = "web 4.34";
+var APP_VERSION = "web 4.35";
 var GUIDES = {1:"https://sdypaperbanwol.github.io/material-form-banwol-/dyworks-guide.html", 2:"https://sdypaperbanwol.github.io/material-form-banwol-/banwol-attendance-guide.html"};
 var MASTER_VAL = "__master__";
 var guideNo = 1;
@@ -3285,11 +3285,6 @@ async function dutyRun(){
       r.__cmp = WA[day]? dutyCmpRow(d, r, WA[day][emp]) : {st:"na", text:""};
     });
     var extra = 0;
-    days.forEach(function(day){ if(!WA[day]) return; Object.keys(WA[day]).forEach(function(emp){
-      if(seen[day+"|"+emp]) return; var w = WA[day][emp], t = dutyWaTimes(w); if(dutyMin(t.s)==null && dutyMin(t.e)==null) return;
-      var x = {__extra:1, __cmp:{st:"bad", text:"ERP에 행 없음 (WA "+dutyClock(dutyMin(t.s))+"~"+dutyClock(dutyMin(t.e))+")"}};
-      if(F.emp) x[F.emp] = emp; if(F.name) x[F.name] = w.name||""; if(F.date) x[F.date] = day; rows.push(x); extra++;
-    }); });
     EP.duty = {rows:rows, from:st, to:en}; EP.dopen = {}; EP.dfilter = "all";
     erpMsg("조회 완료: "+st+" ~ "+en+" · ERP "+(rows.length-extra)+"행"+(extra? " · ERP에 없는 WA 기록 "+extra+"건" : "")+(waFail? " · WA 조회 실패 "+waFail+"일" : "")+" (조회만 했고 아무것도 쓰지 않았습니다)");
   }catch(e){ if(/로그인 실패/.test(String(e.message||e))) $("erp-pw").value = ""; erpMsg(e.message||String(e), true); await tell("ERP 출퇴근시간 조회에 실패했습니다.\n"+(e.message||e)); }
@@ -3298,29 +3293,18 @@ async function dutyRun(){
 }
 
 function dutyDay(v){ var x = String(v==null? "" : v).replace(/\D/g,""); return x.length===8? x.slice(0,4)+"-"+x.slice(4,6)+"-"+x.slice(6) : ""; }
-/* ERP 한 행과 WA 한 사람을 같은지만 본다: ① 출근·퇴근 시각(올림 후) ② 총 근무시간(1시간 차이는 '휴게 가능') */
+/* WA 수정출퇴근이 ERP 정규 시간대(시작/종료)와 맞는지만 본다. 연장이 있으면 ERP 종료 + 연장시간이 WA 수정퇴근이어야 한다 */
 function dutyCmpRow(d, row, w){
   var F = d.fields||{}, g = function(k){ return F[k]? row[F[k]] : undefined; };
-  var num = function(k){ var v = g(k); if(v===undefined || v===null || v==="") return 0; var n = Number(v); return isNaN(n)? 0 : n; };
-  var grace = d.graceMin==null? 10 : Number(d.graceMin);
-  var es = dutyMin(g("mStart"))!=null? dutyMin(g("mStart")) : dutyMin(g("start"));
-  var ee = dutyMin(g("mEnd"))!=null? dutyMin(g("mEnd")) : dutyMin(g("end"));
-  var t = w? dutyWaTimes(w) : {s:"", e:""}, ws = dutyMin(t.s), we = dutyMin(t.e);
-  var eHas = es!=null && ee!=null, wHas = ws!=null && we!=null;
-  if(!eHas && !wHas) return {st:"na", text:""};
   if(!w) return {st:"na", text:""};
-  if(eHas && !wHas) return {st:"bad", text:"WA 출퇴근 기록 없음"};
-  if(!eHas && wHas) return {st:"bad", text:"ERP 출퇴근 기록 없음"};
-  var ns = dutyMin(g("nStart"));
-  var rs = function(a, b){ if(b<a) b += 1440; return {s:dutyStartRound(a, ns, grace), e:dutyEndRound(b)}; };
-  var A = rs(ws, we), B = rs(es, ee), msg = [];
-  if(A.s!==B.s) msg.push("출근 WA "+dutyClock(ws)+" / ERP "+dutyClock(es));
-  if(A.e%1440!==B.e%1440) msg.push("퇴근 WA "+dutyClock(we)+" / ERP "+dutyClock(ee));
-  if(msg.length) return {st:"bad", text:msg.join(", ")};
-  var wt = Math.max(0, A.e-A.s)/60, et = num("reg")+num("ext")+num("hday")+num("hext"), df = wt-et;
-  if(Math.abs(df)<1e-9) return {st:"ok", text:"일치"};
-  if(Math.abs(df-1)<1e-9) return {st:"warn", text:"휴게 가능 (WA "+dutyFmt(wt)+"시간 / ERP "+dutyFmt(et)+"시간)"};
-  return {st:"bad", text:"총 시간 다름 (WA "+dutyFmt(wt)+" / ERP "+dutyFmt(et)+")"};
+  var ws = dutyMin(w.adj_start), we = dutyMin(w.adj_end), ns = dutyMin(g("nStart")), ne = dutyMin(g("nEnd"));
+  if(ws==null || we==null || ns==null || ne==null) return {st:"na", text:""};
+  var ext = Number(g("ext")); if(isNaN(ext)) ext = 0;
+  var ee = ne + Math.round(ext*60), msg = [];
+  var md = function(x){ return ((x%1440)+1440)%1440; };
+  if(md(ws)!==md(ns)) msg.push("출근 WA "+dutyClock(ws)+" / ERP "+dutyClock(ns));
+  if(md(we)!==md(ee)) msg.push("퇴근 WA "+dutyClock(we)+" / ERP "+dutyClock(ee)+(ext? " (종료 "+dutyClock(ne)+" + 연장 "+dutyFmt(ext)+")" : ""));
+  return msg.length? {st:"bad", text:msg.join(", ")} : {st:"ok", text:"일치"};
 }
 /* 화면에 보일 열: 연결 설정 duty.columns [{t:제목, f:필드, type:text|date|time|num|code|map, names:{값:표시}, m:분필드}] — 없으면 fields 로 기본 열만 */
 function dutyCols(d){
@@ -3367,7 +3351,7 @@ function dutyDraw(){
       h += '<tr class="raw"><td colspan="'+(cols.length+1)+'"><div class="rawg">'+kh+'</div>'+(rest.length? '<details style="margin-top:6px"><summary style="cursor:pointer;color:#64748b;font-size:12px">나머지 원본 값 ('+rest.length+')</summary><div class="rawg" style="margin-top:4px">'+rest.map(function(k){ return '<div><b>'+esc(k)+'</b> '+esc(String(row[k]))+'</div>'; }).join("")+'</div></details>' : '')+'</td></tr>';
     }
   });
-  box.innerHTML = h+'</tbody></table><div class="hint">※ WA 비교: 출근·퇴근 시각(정각 올림·내림 후)과 총 근무시간(정규+연장+휴일+휴연)이 같은지만 봅니다. 1시간 차이는 휴게시간일 수 있어 "휴게 가능"으로만 표시합니다. 행을 누르면 원본 값이 펼쳐집니다.</div>';
+  box.innerHTML = h+'</tbody></table><div class="hint">※ WA 비교: WorksAdmin 수정출퇴근이 ERP 정규 시간(시작·종료, 연장이 있으면 종료+연장)과 같은지만 봅니다. 수정출퇴근이 없거나 ERP에 시작·종료가 없는 날은 비교하지 않습니다. 행을 누르면 원본 값이 펼쳐집니다.</div>';
 }
 function erpNoteKey(x){ return x.emp+"|"+x.date+"|"+x.leave.erp; }
 function erpNoteVal(x){ var k = erpNoteKey(x), n = EP.notes||{}; return n[k]!==undefined? n[k] : (x.reason||""); }
