@@ -352,7 +352,7 @@ table.lvt td.today .dn{font-weight:bold;color:#fff;background:#2563eb;border-rad
           <span style="white-space:nowrap;display:inline-flex;gap:6px"><button id="erp-run" class="primary">조회</button><button id="erp-add" disabled title="새 휴가를 입력할 행을 만듭니다(조회 후 사용)">추가</button><button id="erp-save" disabled title="체크한 행을 등록합니다. 신규 → WA와 ERP 양쪽(비고는 ERP만), WA만 → ERP, ERP만 → WA (확인창이 먼저 뜹니다)">저장</button></span>
         </div>
         <div class="hint" id="erp-hint"></div>
-        <div class="tool" style="margin-top:0"><select id="erp-filter"></select><input type="text" id="erp-kw" placeholder="이름·사번·부서 검색" style="width:150px"><button id="erp-hr" title="ERP 사원명부에서 사번·성명·부서코드·부서명만 받아 이 PC에 저장합니다(다른 개인정보는 받아도 저장하지 않음)">부서정보 갱신</button><span class="grow"></span><span id="erp-info" style="color:var(--sub)"></span></div>
+        <div class="tool" style="margin-top:0"><select id="erp-filter"></select><input type="text" id="erp-kw" placeholder="이름·사번·부서 검색" style="width:150px"><button id="erp-hr" title="ERP 사원명부에서 사번·성명·부서코드·부서명(연결 설정에 지정하면 휴대폰 번호도, 문자 발송용)만 받아 이 PC에 저장합니다(다른 개인정보는 받아도 저장하지 않음)">부서정보 갱신</button><span class="grow"></span><span id="erp-info" style="color:var(--sub)"></span></div>
         <div class="wkwrap erpwrap" id="erp-box"><div class="empty"></div></div>
       </div>
       <div class="view" id="v-week" hidden>
@@ -424,7 +424,7 @@ table.lvt td.today .dn{font-weight:bold;color:#fff;background:#2563eb;border-rad
 <script>
 "use strict";
 /* ───────── 상수 ───────── */
-var APP_VERSION = "web 4.37";
+var APP_VERSION = "web 4.38";
 var GUIDES = {1:"https://sdypaperbanwol.github.io/material-form-banwol-/dyworks-guide.html", 2:"https://sdypaperbanwol.github.io/material-form-banwol-/banwol-attendance-guide.html"};
 var MASTER_VAL = "__master__";
 var guideNo = 1;
@@ -2321,13 +2321,15 @@ function smsText(kind, name, date){ return smsTpl(kind).replace(/\{이름\}/g, n
 function smsHM(v){ v = String(v||""); return /^\d{4}$/.test(v)? v.slice(0,2)+":"+v.slice(2) : v; }
 function smsNow(){ var d = new Date(); return pad2(d.getMonth()+1)+"/"+pad2(d.getDate())+" "+pad2(d.getHours())+":"+pad2(d.getMinutes()); }
 /* 연락처: 한 줄에 "사번(또는 이름) 번호" (쉼표·탭·공백 모두 가능) → {키:숫자번호} */
-function smsPhoneMap(){
+function smsPhoneMap(withErp){
   var map = {};
   String(S.cfg.sms_phones||"").split(/\r?\n/).forEach(function(line){
     var m = line.match(/(01\d[-\s]?\d{3,4}[-\s]?\d{4})/); if(!m) return;
     var key = line.replace(m[1], "").replace(/[,\t]/g, " ").trim().replace(/\s+/g, " "); if(!key) return;
     map[key] = m[1].replace(/\D/g, "");
   });
+  /* withErp: 손으로 넣은 연락처에 없는 사람만 ERP 사원명부에서 받아 둔 번호로 채운다(손으로 넣은 번호가 우선) */
+  if(withErp){ var hr = S.cfg.erp_hr||{}; Object.keys(hr).forEach(function(e){ var h = hr[e]||{}; if(h.mb && !map[e] && !(h.nm && map[h.nm])) map[e] = h.mb; }); }
   return map;
 }
 function smsPhoneOf(map, r){ return map[String(r.emp_no||"")] || map[String(r.name||"")] || ""; }
@@ -2389,7 +2391,7 @@ async function openSms(){
   function draw(){
     list.innerHTML = ""; items = []; bar.innerHTML = ""; box.querySelector("#sm-all").checked = false;
     if(!D.rows.length){ list.innerHTML = '<div class="empty" style="padding:14px">해당자가 없습니다.</div>'; return; }
-    var pm = smsPhoneMap();
+    var pm = smsPhoneMap(true);
     D.rows.forEach(function(row){
       var r = row.r, phone = smsPhoneOf(pm, r), el = document.createElement("div");
       el.style.cssText = "display:grid;grid-template-columns:24px 200px 118px 1fr 120px;gap:8px;align-items:start;padding:8px 2px;border-bottom:1px solid #e5e9f0";
@@ -2408,7 +2410,7 @@ async function openSms(){
     if(BUSY) return; BUSY = true; bar.innerHTML = "";
     var msgs = [];
     if(test){
-      var own = smsPhoneMap()[String(S.user.emp_no||"")] || smsPhoneMap()[String(S.user.name||"")] || "";
+      var pmo = smsPhoneMap(true), own = pmo[String(S.user.emp_no||"")] || pmo[String(S.user.name||"")] || "";
       if(!own){ BUSY = false; msg("연락처에 내 사번("+(S.user.emp_no||"")+")과 번호가 없습니다. 설정 탭 연락처에 추가하십시오.", "#b91c1c"); return; }
       var base = sel[0] || items[0]; if(!base){ BUSY = false; msg("명단이 비어 있습니다.", "#b91c1c"); return; }
       msgs = [{to:own, text:"[테스트] "+base.ta.value.trim()}];
@@ -3106,17 +3108,18 @@ async function erpHrRefresh(){
     var arr = erpPick(j, p.hr.rowsPath); if(!Array.isArray(arr)) arr = erpFindRows(j);
     if(!Array.isArray(arr)) throw new Error("ERP 응답에서 사원 목록을 찾지 못했습니다.");
     var H = p.hr.fields, map = {}, n = 0, noDept = 0;
-    /* 사번·성명·부서코드·부서명 4가지만 남기고 나머지 칸은 버린다 */
+    /* 사번·성명·부서코드·부서명(·직위·휴대폰 — 연결 설정에 지정했을 때만)만 남기고 나머지 칸은 버린다 */
     arr.forEach(function(r){
       var e = String(r[H.emp]==null? "" : r[H.emp]).trim(); if(!e) return;
       var dc = String(r[H.deptCode]==null? "" : r[H.deptCode]).trim();
       if(!dc) noDept++;
-      map[e] = {dc:dc, dn:String(r[H.dept]==null? "" : r[H.dept]).trim(), nm:String(r[H.name]==null? "" : r[H.name]).trim(), pc:(H.position? String(r[H.position]==null? "" : r[H.position]).trim() : "")}; n++;
+      map[e] = {dc:dc, dn:String(r[H.dept]==null? "" : r[H.dept]).trim(), nm:String(r[H.name]==null? "" : r[H.name]).trim(), pc:(H.position? String(r[H.position]==null? "" : r[H.position]).trim() : ""), mb:(H.mobile? (function(v){ v = String(v==null? "" : v).replace(/\D/g,""); return /^01\d{8,9}$/.test(v)? v : ""; })(r[H.mobile]) : "")}; n++;
     });
     j = null; arr = null;
     if(!n) throw new Error("받은 사원이 없습니다. 연결 설정의 사원 조회(hr) 항목을 확인하십시오.");
+    var withMb = Object.keys(map).filter(function(k){ return map[k].mb; }).length;
     await saveCfg({erp_hr: map, erp_hr_at: today});
-    erpMsg("부서 정보 "+n+"명 저장 완료"+(noDept? " · 부서코드 없는 사람 "+noDept+"명":"")+" (이 PC에만 저장, 사번·성명·부서만)");
+    erpMsg("부서 정보 "+n+"명 저장 완료"+(noDept? " · 부서코드 없는 사람 "+noDept+"명":"")+" (이 PC에만 저장"+(withMb? ", 휴대폰 번호 "+withMb+"명 포함" : ", 사번·성명·부서만")+")");
     toast("부서 정보 "+n+"명을 저장했습니다");
   }catch(e){ if(/로그인 실패/.test(String(e.message||e))) $("erp-pw").value = ""; erpMsg(e.message||String(e), true); await tell("부서 정보를 받지 못했습니다.\n"+(e.message||e)); }
   finally{ EP.busy = false; $("erp-run").disabled = false; $("erp-hr").disabled = false; }
