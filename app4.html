@@ -343,7 +343,7 @@ table.lvt td.today .dn{font-weight:bold;color:#fff;background:#2563eb;border-rad
       </div>
 
       <div class="view" id="v-erp" hidden>
-        <div class="tabs" id="erp-tabs"><button type="button" data-t="duty" class="on">출퇴근시간관리</button><button type="button" data-t="leave">일일근태등록</button></div>
+        <div class="tabs" id="erp-tabs"><button type="button" data-t="duty" class="on">출퇴근시간관리</button><button type="button" data-t="leave">일일근태등록</button><button type="button" data-t="status">일근태현황조회</button></div>
         <div class="tool">
           <span class="lbl">ERP 아이디</span><input type="text" id="erp-id" style="width:96px" autocomplete="off">
           <span class="lbl">비밀번호</span><input type="password" id="erp-pw" style="width:110px" autocomplete="new-password">
@@ -424,7 +424,7 @@ table.lvt td.today .dn{font-weight:bold;color:#fff;background:#2563eb;border-rad
 <script>
 "use strict";
 /* ───────── 상수 ───────── */
-var APP_VERSION = "web 4.36";
+var APP_VERSION = "web 4.37";
 var GUIDES = {1:"https://sdypaperbanwol.github.io/material-form-banwol-/dyworks-guide.html", 2:"https://sdypaperbanwol.github.io/material-form-banwol-/banwol-attendance-guide.html"};
 var MASTER_VAL = "__master__";
 var guideNo = 1;
@@ -2954,7 +2954,7 @@ $("tab-cal").onclick = function(){ showRight("cal"); };
 /* ───────── ERP 비교 탭 (사업장관리자 이상) ─────────
    ERP 주소·프로그램명·필드 이름은 이 파일에 없고, 설정 탭에서 이 PC에만 저장한 erp_profile 에서 읽습니다.
    ERP에는 로그인·조회만 합니다(쓰기 없음). 엑셀 업로드는 사람이 ERP 화면에서 직접 합니다. */
-var EP = {res:null, filter:"all", busy:false, newRows:[], tab:"duty"};
+var EP = {res:null, filter:"all", busy:false, newRows:[], tab:"duty", vd:{duty:null,status:null}, vo:{duty:{},status:{}}, vf:{duty:"all",status:"all"}, rng:{}, rngTab:null, vk:function(){ return EP.tab==="status"? "status" : "duty"; }};
 function erpProf(){ var p = S.cfg.erp_profile; return (p && typeof p==="object" && p.base && p.login && p.find && Array.isArray(p.leaves) && p.fields)? p : null; }
 function erpSub(v, m){
   if(typeof v==="string") return v.replace(/\{(\w+)\}/g, function(a,k){ return m[k]!==undefined? m[k] : a; });
@@ -3174,7 +3174,7 @@ async function erpRun(force){
 /* ───────── ERP 출퇴근 기록 비교 (조회 전용, 하루 단위) ─────────
    화면 이름·조회 조건·필드 이름은 이 파일에 없고, 설정 탭에서 이 PC에만 저장한 erp_profile.duty 에서 읽습니다.
    여기에는 계산 규칙만 있습니다. ERP에는 로그인·조회만 합니다(쓰기 없음). */
-function dutyProf(){ var p = erpProf(), d = p && p.duty, f = d && d.fields; return (d && d.path && d.form && f && f.emp && f.date && f.start && f.end)? d : null; }
+function dutyProf(key){ var p = erpProf(), d = p && p[key||EP.vk()||"duty"], f = d && d.fields; return (d && d.path && d.form && f && f.emp && f.date && f.start && f.end)? d : null; }
 function dutyMin(v){   /* "15:00" · "1500" → 분, 없거나 잘못되면 null */
   var s = String(v==null? "" : v).replace(/[^0-9]/g,""); if(s.length<3 || s.length>4) return null;
   s = ("0"+s).slice(-4); var h = +s.slice(0,2), m = +s.slice(2); return (h>23 || m>59)? null : h*60+m;
@@ -3257,9 +3257,9 @@ function dutyCompare(d, erpRows, wa, day){
   return {day:day, rows:out, outside:outside, dup:dup, erpN:erpRows.length};
 }
 async function dutyRun(){
-  if(EP.busy) return;
+  if(EP.busy) return; var VK = EP.vk();
   var p = erpProf(); if(!p){ await tell("설정 탭의 'ERP 연결 설정'에 연결 정보를 먼저 붙여넣어 주십시오."); return; }
-  var d = dutyProf(); if(!d){ await tell("ERP 연결 설정에 '출퇴근시간관리'(duty) 항목이 없습니다.\n받은 연결 설정 블록을 설정 탭의 ERP 연결 설정 칸에 붙여넣어 저장해 주십시오."); return; }
+  var d = dutyProf(VK); if(!d){ await tell("ERP 연결 설정에 '"+(VK==="status"? "일근태현황조회(status)" : "출퇴근시간관리(duty)")+"' 항목이 없습니다.\n받은 연결 설정 블록을 설정 탭의 ERP 연결 설정 칸에 붙여넣어 저장해 주십시오."); return; }
   var id = $("erp-id").value.trim(), pw = $("erp-pw").value, st = $("erp-start").value, en = $("erp-end").value || st;
   if(!id || !pw){ await tell("ERP 아이디와 비밀번호를 입력하십시오."); return; }
   if(!st || en<st){ await tell("조회 기간을 확인하십시오."); return; }
@@ -3269,7 +3269,7 @@ async function dutyRun(){
     erpMsg("ERP 로그인 중...");
     await erpLogin(p, id, pw);
     await saveCfg({erp_id:id});
-    erpMsg("ERP 출퇴근시간 조회 중...");
+    erpMsg("ERP "+(VK==="status"? "일근태현황" : "출퇴근시간")+" 조회 중...");
     var rows = await dutyFind(d, id, st, en);
     var F = d.fields||{}, opt = erpScopeOpt();
     rows = rows.filter(function(r){ return r && typeof r==="object"; });
@@ -3285,35 +3285,40 @@ async function dutyRun(){
       r.__wa = WA[day]? WA[day][emp] : null; r.__cmp = WA[day]? dutyCmpRow(d, r, WA[day][emp]) : {st:"na", text:""};
     });
     var extra = 0;
-    EP.duty = {rows:rows, from:st, to:en}; EP.dopen = {}; EP.dfilter = "all";
+    EP.vd[VK] = {rows:rows, from:st, to:en}; EP.vo[VK] = {}; EP.vf[VK] = "all";
     erpMsg("조회 완료: "+st+" ~ "+en+" · ERP "+(rows.length-extra)+"행"+(extra? " · ERP에 없는 WA 기록 "+extra+"건" : "")+(waFail? " · WA 조회 실패 "+waFail+"일" : "")+" (조회만 했고 아무것도 쓰지 않았습니다)");
-  }catch(e){ if(/로그인 실패/.test(String(e.message||e))) $("erp-pw").value = ""; erpMsg(e.message||String(e), true); await tell("ERP 출퇴근시간 조회에 실패했습니다.\n"+(e.message||e)); }
+  }catch(e){ if(/로그인 실패/.test(String(e.message||e))) $("erp-pw").value = ""; erpMsg(e.message||String(e), true); await tell("ERP 조회에 실패했습니다.\n"+(e.message||e)); }
   finally{ EP.busy = false; $("erp-run").disabled = false; }
   erpDraw();
 }
 
 function dutyDay(v){ var x = String(v==null? "" : v).replace(/\D/g,""); return x.length===8? x.slice(0,4)+"-"+x.slice(4,6)+"-"+x.slice(6) : ""; }
-/* WA 비콘 출퇴근 vs ERP 출근1·퇴근1 (ERP가 20분 넘게 늦게 출근 / 20분 넘게 일찍 퇴근이면 다름, 일찍 출근·늦은 퇴근은 시각으로 안 봄) + 연장시간 비교 */
+/* ① 찍힌 출퇴근: ERP 출근1이 WA 비콘보다 20분 넘게 늦거나 퇴근1이 20분 넘게 빠르면 다름(일찍 출근·늦은 퇴근은 안 봄)
+   ② 일한 시간: WA 수정출퇴근 시간이 ERP 총 시간(정규+연장+휴일+휴일연장)과 같은지 — 1시간 차이는 '휴게 가능' */
 var DUTY_TOL = 20;
 function dutyCmpRow(d, row, w){
   var F = d.fields||{}, g = function(k){ return F[k]? row[F[k]] : undefined; };
   if(!w) return {st:"na", text:""};
   var num = function(k){ var v = g(k); if(v===undefined || v===null || v==="") return 0; var n = Number(v); return isNaN(n)? 0 : n; };
   var es = dutyMin(g("start")), ee = dutyMin(g("end")), wb = dutyMin(w.check_in), we = dutyMin(w.check_out);
-  var eo = num("ext")+num("hday")+num("hext"), wo = (Number(w.overtime_minutes_raw)||0)/60;
-  if(es==null && ee==null && eo===0 && wo===0) return {st:"na", text:""};
-  var nd = function(x){ return ((x%1440)+1440+720)%1440-720; };   /* -12시간~+12시간 사이로 */
+  var as = dutyMin(w.adj_start), ae = dutyMin(w.adj_end);
+  var et = num("reg")+num("ext")+num("hday")+num("hext");
+  var hasA = as!=null && ae!=null;
+  if(es==null && ee==null && et===0 && !hasA) return {st:"na", text:""};
+  var nd = function(x){ return ((x%1440)+1440+720)%1440-720; };
   var bad = [], warn = [];
-  if(es!=null && wb!=null){ var a = nd(es-wb); if(a>DUTY_TOL) bad.push("출근 ERP "+dutyClock(es)+"가 WA "+dutyClock(wb)+"보다 "+a+"분 늦음"); }
-  if(ee!=null && we!=null){ var c = nd(we-ee); if(c>DUTY_TOL) bad.push("퇴근 ERP "+dutyClock(ee)+"가 WA "+dutyClock(we)+"보다 "+c+"분 빠름"); }
-  var df = wo-eo;
-  if(Math.abs(df)>1e-9){
-    var t = "연장 WA "+dutyFmt(wo)+" / ERP "+dutyFmt(eo);
-    if(Math.abs(Math.abs(df)-1)<1e-9) warn.push(t+" (1시간 차이, 휴게 가능)"); else bad.push(t);
+  if(es!=null && wb!=null){ var a = nd(es-wb); if(a>DUTY_TOL) bad.push("출근 ERP "+dutyClock(es)+"가 WA 비콘 "+dutyClock(wb)+"보다 "+a+"분 늦음"); }
+  if(ee!=null && we!=null){ var c = nd(we-ee); if(c>DUTY_TOL) bad.push("퇴근 ERP "+dutyClock(ee)+"가 WA 비콘 "+dutyClock(we)+"보다 "+c+"분 빠름"); }
+  if(hasA){
+    var span = ae-as; if(span<=0) span += 1440; var wt = span/60, df = wt-et;
+    if(Math.abs(df)>1e-9){
+      var t = "시간 WA 수정 "+dutyFmt(wt)+" / ERP "+dutyFmt(et);
+      if(Math.abs(df-1)<1e-9) warn.push(t+" (1시간 차이, 휴게 가능)"); else bad.push(t);
+    }
   }
   if(bad.length) return {st:"bad", text:bad.concat(warn).join(", ")};
   if(warn.length) return {st:"warn", text:warn.join(", ")};
-  return {st:"ok", text:"일치"+(wb==null||we==null? " (WA 비콘 없음)" : "")};
+  return {st:"ok", text:"일치"+(hasA? "" : " (WA 수정출퇴근 없음)")};
 }
 /* 화면에 보일 열: 연결 설정 duty.columns [{t:제목, f:필드, type:text|date|time|num|code|map, names:{값:표시}, m:분필드}] — 없으면 fields 로 기본 열만 */
 function dutyCols(d){
@@ -3332,11 +3337,11 @@ function dutyCell(c, r, cm){
   return {s:out, z:z};
 }
 function dutyDraw(){
-  var box = $("erp-box"), r = EP.duty, d = dutyProf();
+  var box = $("erp-box"), VK = EP.vk(), r = EP.vd[VK], d = dutyProf(VK);
   $("erp-save").disabled = true; $("erp-add").disabled = true;
-  if(!d){ $("erp-filter").innerHTML = ""; box.innerHTML = '<div class="empty">ERP 연결 설정에 출퇴근시간관리(duty) 항목이 필요합니다.</div>'; return; }
-  if(!r){ $("erp-filter").innerHTML = ""; box.innerHTML = '<div class="empty">'+(erpProf()? "'조회'를 누르면 ERP 출퇴근시간관리 내용과 WorksAdmin 비교 결과를 보여줍니다." : "ERP 연결 설정이 필요합니다.")+'</div>'; return; }
-  var cols = dutyCols(d), cm = erpCodeMap(), kw = $("erp-kw").value.trim().toLowerCase(), f = EP.dfilter||"all", F = d.fields||{};
+  if(!d){ $("erp-filter").innerHTML = ""; box.innerHTML = '<div class="empty">ERP 연결 설정에 '+(VK==="status"? "일근태현황조회(status)" : "출퇴근시간관리(duty)")+' 항목이 필요합니다.</div>'; return; }
+  if(!r){ $("erp-filter").innerHTML = ""; box.innerHTML = '<div class="empty">'+(erpProf()? "'조회'를 누르면 ERP 화면 내용과 WorksAdmin 비교 결과를 보여줍니다." : "ERP 연결 설정이 필요합니다.")+'</div>'; return; }
+  var cols = dutyCols(d), cm = erpCodeMap(), kw = $("erp-kw").value.trim().toLowerCase(), f = EP.vf[VK]||"all", F = d.fields||{};
   var st = function(row){ return row.__cmp? row.__cmp.st : "na"; };
   var nbad = r.rows.filter(function(x){ return st(x)==="bad" || st(x)==="warn"; }).length, nok = r.rows.filter(function(x){ return st(x)==="ok"; }).length;
   $("erp-filter").innerHTML = [["all","전체 "+r.rows.length],["bad","다른 것·확인 필요 "+nbad],["ok","일치 "+nok]].map(function(c){ return '<option value="'+c[0]+'"'+(f===c[0]?" selected":"")+'>'+c[1]+'</option>'; }).join("");
@@ -3351,20 +3356,20 @@ function dutyDraw(){
   if(!idx.length){ box.innerHTML = '<div class="empty">표시할 행이 없습니다.</div>'; return; }
   var h = '<table class="erpt erpd"><thead><tr>'+cols.map(function(c){ return '<th>'+esc(c.t)+'</th>'; }).join("")+'<th>WA 비교</th></tr></thead><tbody>';
   idx.forEach(function(i){
-    var open = EP.dopen && EP.dopen[i], row = r.rows[i], cp = row.__cmp||{st:"na",text:""};
+    var open = EP.vo[VK] && EP.vo[VK][i], row = r.rows[i], cp = row.__cmp||{st:"na",text:""};
     h += '<tr class="dr'+(open?" open":"")+'" data-i="'+i+'">'+cells[i].map(function(x){ return '<td>'+esc(x.s)+'</td>'; }).join("")+'<td class="cm-'+cp.st+'">'+esc(cp.text)+'</td></tr>';
     if(open){
       var ks = Object.keys(row).filter(function(k){ return k.indexOf("__")!==0 && String(row[k]==null? "" : row[k])!==""; }), wa = row.__wa, F2 = d.fields||{};
       var fv = function(k){ return F2[k]? row[F2[k]] : ""; }, ck = function(v){ var m = dutyMin(v); return m==null? "-" : dutyClock(m); };
       var stc = cols.filter(function(c){ return c.type==="code"; })[0], stt = stc? dutyCell(stc, row, cm).s : "";
       var ln = function(k, v){ return '<div><b>'+esc(k)+'</b>'+esc(v)+'</div>'; };
-      var erpH = ln("출근1", ck(fv("start")))+ln("퇴근1", ck(fv("end")))+ln("정규 시간대", ck(fv("nStart"))+" ~ "+ck(fv("nEnd")))+ln("상태", stt||"-")+ln("연장+휴일+휴연", dutyFmt((Number(fv("ext"))||0)+(Number(fv("hday"))||0)+(Number(fv("hext"))||0))+"시간");
-      var waH = wa? ln("비콘 출근", ck(wa.check_in))+ln("비콘 퇴근", ck(wa.check_out))+ln("수정 출근", ck(wa.adj_start))+ln("수정 퇴근", ck(wa.adj_end))+ln("연장", dutyFmt((Number(wa.overtime_minutes_raw)||0)/60)+"시간") : '<div style="color:#94a3b8">WorksAdmin에 이 사람의 기록이 없습니다(조회 범위 밖일 수 있음)</div>';
-      h += '<tr class="raw"><td colspan="'+(cols.length+1)+'"><div class="rawd"><div><div class="rawt">ERP</div>'+erpH+'</div><div><div class="rawt">WorksAdmin</div>'+waH+'</div><div style="flex:2"><div class="rawt">판정</div><div>'+esc(cp.text||"비교하지 않음")+'</div><div style="margin-top:6px;color:#94a3b8;font-size:12px">기준: ERP 출근1이 WA 비콘보다 '+DUTY_TOL+'분 넘게 늦거나, ERP 퇴근1이 WA 비콘보다 '+DUTY_TOL+'분 넘게 빠르면 다름. 연장은 WA 연장과 ERP 연장+휴일+휴연 비교.</div></div></div>'+
+      var erpH = ln("출근1", ck(fv("start")))+ln("퇴근1", ck(fv("end")))+ln("정규 시간대", ck(fv("nStart"))+" ~ "+ck(fv("nEnd")))+ln("상태", stt||"-")+ln("ERP 총 시간", dutyFmt((Number(fv("reg"))||0)+(Number(fv("ext"))||0)+(Number(fv("hday"))||0)+(Number(fv("hext"))||0))+"시간");
+      var waH = wa? ln("비콘 출근", ck(wa.check_in))+ln("비콘 퇴근", ck(wa.check_out))+ln("수정 출근", ck(wa.adj_start))+ln("수정 퇴근", ck(wa.adj_end))+ln("수정 시간", (function(){ var a = dutyMin(wa.adj_start), b = dutyMin(wa.adj_end); if(a==null||b==null) return "-"; var sp = b-a; if(sp<=0) sp += 1440; return dutyFmt(sp/60)+"시간"; })()) : '<div style="color:#94a3b8">WorksAdmin에 이 사람의 기록이 없습니다(조회 범위 밖일 수 있음)</div>';
+      h += '<tr class="raw"><td colspan="'+(cols.length+1)+'"><div class="rawd"><div><div class="rawt">ERP</div>'+erpH+'</div><div><div class="rawt">WorksAdmin</div>'+waH+'</div><div style="flex:2"><div class="rawt">판정</div><div>'+esc(cp.text||"비교하지 않음")+'</div><div style="margin-top:6px;color:#94a3b8;font-size:12px">기준: ERP 출근1이 WA 비콘보다 '+DUTY_TOL+'분 넘게 늦거나, ERP 퇴근1이 WA 비콘보다 '+DUTY_TOL+'분 넘게 빠르면 다름. 시간은 WA 수정출퇴근 시간과 ERP 정규+연장+휴일+휴연을 비교.</div></div></div>'+
         '<details style="margin-top:8px"><summary style="cursor:pointer;color:#64748b;font-size:12px">원본 값 (개발용, 영어) '+ks.length+'개</summary><div class="rawg" style="margin-top:4px;text-align:left">'+ks.map(function(k){ return '<div><b>'+esc(k)+'</b> '+esc(String(row[k]))+'</div>'; }).join("")+'</div></details></td></tr>';
     }
   });
-  box.innerHTML = h+'</tbody></table><div class="hint">※ WA 비교: WorksAdmin 비콘 출퇴근과 ERP 출근1·퇴근1이 20분 넘게 어긋나는지(ERP 출근이 늦거나 퇴근이 빠른 쪽만), 연장시간이 같은지 봅니다. 행을 누르면 근거가 펼쳐집니다.</div>';
+  box.innerHTML = h+'</tbody></table><div class="hint">※ WA 비교: ① 찍힌 출퇴근: ERP 출근1이 WA 비콘보다 20분 넘게 늦거나 퇴근1이 20분 넘게 빠른지 ② 일한 시간: WA 수정출퇴근 시간이 ERP 총 시간(정규+연장+휴일+휴일연장)과 같은지 봅니다. 행을 누르면 근거가 펼쳐집니다.</div>';
 }
 function erpNoteKey(x){ return x.emp+"|"+x.date+"|"+x.leave.erp; }
 function erpNoteVal(x){ var k = erpNoteKey(x), n = EP.notes||{}; return n[k]!==undefined? n[k] : (x.reason||""); }
@@ -3655,13 +3660,18 @@ async function erpSave(){
 }
 function erpRunCur(){ if(EP.tab==="leave") erpRun(); else dutyRun(); }
 function erpTab(t){
-  EP.tab = t==="leave"? "leave" : "duty";
+  var old = EP.rngTab; if(old) EP.rng[old] = {st:$("erp-start").value, en:$("erp-end").value};
+  EP.tab = (t==="leave" || t==="status")? t : "duty"; EP.rngTab = EP.tab;
+  var rg = EP.rng[EP.tab];
+  if(!rg){ var n = new Date(), y = ymd(new Date(n.getFullYear(), n.getMonth(), n.getDate()-1));
+    rg = EP.tab==="leave"? {st:ymd(new Date(n.getFullYear(),n.getMonth(),1)), en:ymd(new Date(n.getFullYear(),n.getMonth()+1,0))} : {st:y, en:y}; }
+  $("erp-start").value = rg.st; $("erp-end").value = rg.en;
   Array.prototype.forEach.call($("erp-tabs").children, function(b){ b.classList.toggle("on", b.getAttribute("data-t")===EP.tab); });
   var L = EP.tab==="leave"; ["erp-add","erp-save","erp-hr"].forEach(function(k){ $(k).style.display = L? "" : "none"; });
   erpDraw();
 }
 $("erp-tabs").addEventListener("click", function(e){ var b = e.target; if(b && b.getAttribute && b.getAttribute("data-t")) erpTab(b.getAttribute("data-t")); });
-$("erp-box").addEventListener("click", function(e){ var tr = e.target && e.target.closest? e.target.closest("tr.dr") : null; if(!tr || EP.tab==="leave") return; var i = tr.getAttribute("data-i"); EP.dopen = EP.dopen||{}; if(EP.dopen[i]) delete EP.dopen[i]; else EP.dopen[i] = 1; dutyDraw(); });
+$("erp-box").addEventListener("click", function(e){ var tr = e.target && e.target.closest? e.target.closest("tr.dr") : null; if(!tr || EP.tab==="leave") return; var i = tr.getAttribute("data-i"), o = EP.vo[EP.vk()]; if(o[i]) delete o[i]; else o[i] = 1; dutyDraw(); });
 $("erp-run").onclick = function(){ erpRunCur(); }; $("erp-hr").onclick = erpHrRefresh; $("erp-save").onclick = erpSave;
 $("erp-kw").oninput = erpDraw;
 $("erp-add").onclick = erpAddRow;
@@ -3669,7 +3679,7 @@ $("erp-box").addEventListener("input", erpNewInput);
 $("erp-box").addEventListener("click", function(e){ var t = e.target; if(!t || !t.classList) return;
   if(t.classList.contains("nw-del")) erpNewInput(e);
   else if(t.classList.contains("nw-codebtn")){ e.preventDefault(); erpCodeOpen(t); } });
-$("erp-filter").onchange = function(){ if(EP.tab==="leave") EP.filter = this.value; else EP.dfilter = this.value; erpDraw(); };
+$("erp-filter").onchange = function(){ if(EP.tab==="leave") EP.filter = this.value; else EP.vf[EP.vk()] = this.value; erpDraw(); };
 $("erp-who").onkeydown = function(e){ if(e.key==="Enter") erpRunCur(); };
 $("erp-box").addEventListener("change", function(e){
   var t = e.target; if(!t || !t.classList) return; EP.sel = EP.sel||{};
