@@ -423,7 +423,7 @@ table.lvt td.today .dn{font-weight:bold;color:#fff;background:#2563eb;border-rad
 <script>
 "use strict";
 /* ───────── 상수 ───────── */
-var APP_VERSION = "web 4.31";
+var APP_VERSION = "web 4.32";
 var GUIDES = {1:"https://sdypaperbanwol.github.io/material-form-banwol-/dyworks-guide.html", 2:"https://sdypaperbanwol.github.io/material-form-banwol-/banwol-attendance-guide.html"};
 var MASTER_VAL = "__master__";
 var guideNo = 1;
@@ -2531,14 +2531,17 @@ async function openSettings(){
     return true;
   }
   inp.oninput = check; inp.onchange = check; check();
-  var erpNew = null;
+  var erpNew = null, erpCodesNew = null;
   function erpCheck(){
-    erpNew = null;
+    erpNew = null; erpCodesNew = null;
     if(!canSms()) return true;
     var s = box.querySelector("#erp-prof").value.trim(); if(!s) return true;
     try{
       var o = JSON.parse(s);
-      if(o && o.duty && !o.base){ var cur0 = S.cfg.erp_profile; if(!cur0 || typeof cur0!=="object") throw new Error("기존 연결 설정 없음"); erpNew = Object.assign({}, cur0, {duty:o.duty}); return true; }
+      /* 근태코드 목록(codes)을 같이 붙여넣으면 아래 '근태코드 목록' 칸에 저장하고 연결 설정에서는 뺀다 */
+      if(o && o.codes!==undefined){ erpCodesNew = Array.isArray(o.codes)? o.codes.join("\n") : String(o.codes); delete o.codes; }
+      /* base 없이 duty·codes 만 붙여넣으면 저장된 연결 설정에 합친다 */
+      if(o && !o.base && (o.duty || erpCodesNew!==null)){ var cur0 = S.cfg.erp_profile; if(!cur0 || typeof cur0!=="object") throw new Error("기존 연결 설정 없음"); erpNew = o.duty? Object.assign({}, cur0, {duty:o.duty}) : cur0; return true; }
       if(!o || !o.base || !o.login || !o.login.path || !o.find || !o.find.path || !Array.isArray(o.leaves) || !o.leaves.length || !o.fields || !o.fields.code || !o.fields.emp || !o.fields.date) throw new Error("필수 항목 없음");
       erpNew = o; return true;
     }catch(e){ msg.style.color = "#b91c1c"; msg.textContent = "ERP 연결 설정 형식이 올바르지 않습니다. 받은 블록을 통째로 붙여넣었는지 확인하십시오."; return false; }
@@ -2554,6 +2557,7 @@ async function openSettings(){
       patch.sms_phones = box.querySelector("#sms-phones").value;
       patch.erp_codes = box.querySelector("#erp-codes").value.trim();
       if(box.querySelector("#erp-del").checked) patch.erp_profile = null; else if(erpNew) patch.erp_profile = erpNew;
+      if(erpCodesNew!==null && !box.querySelector("#erp-del").checked) patch.erp_codes = erpCodesNew.trim();
     }
     await saveCfg(patch);
   }
