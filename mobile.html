@@ -18,6 +18,7 @@ button.primary{background:#2563eb;border-color:#2563eb;color:#fff}
 button.primary:hover:not(:disabled){background:#1d4ed8}
 button.primary:disabled{background:#93b4f0;border-color:#93b4f0;color:#fff}
 button.danger{border-color:#fca5a5;color:#b91c1c;background:#fff5f5}
+button.danger:disabled{border-color:#e5e7eb;color:#a1a8b5;background:#f3f4f6}
 button.danger:hover:not(:disabled){background:#fee2e2}
 button:focus-visible,input:focus-visible,select:focus-visible,.tabs button:focus-visible{outline:2px solid #2563eb;outline-offset:1px}
 input[type=text],input[type=password],input[type=date],select{padding:4px 6px;border:1px solid #c7cdd8;border-radius:4px;background:#fff}
@@ -416,7 +417,7 @@ header.top{padding:6px 10px}
 <script>
 "use strict";
 /* ───────── 상수 ───────── */
-var APP_VERSION = "mobile 3.9";
+var APP_VERSION = "mobile 3.10";
 var APP_NUM = 7;  // 원격 중지 스위치(minVersion) 비교용
 var SWITCH_URL = "https://raw.githubusercontent.com/sdypaperbanwol/attendance-switch/main/status.json";
 var GUIDES = {1:"https://sdypaperbanwol.github.io/material-form-banwol-/dyworks-guide.html", 2:"https://sdypaperbanwol.github.io/material-form-banwol-/banwol-attendance-guide.html"};
